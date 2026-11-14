@@ -104,6 +104,26 @@ export function bindMeter(input, meter) {
   update();
 }
 
+// ---------- text statistics ----------
+const graphemes = typeof Intl !== 'undefined' && Intl.Segmenter ? new Intl.Segmenter(undefined, { granularity: 'grapheme' }) : null;
+const wordSeg = typeof Intl !== 'undefined' && Intl.Segmenter ? new Intl.Segmenter(undefined, { granularity: 'word' }) : null;
+const nf = new Intl.NumberFormat();
+
+/** Characters (as people see them: emoji/accents count once) and words (any script). */
+export function textStats(s) {
+  if (!s) return { chars: 0, words: 0 };
+  let chars = 0;
+  let words = 0;
+  if (graphemes) for (const _ of graphemes.segment(s)) chars++; // eslint-disable-line no-unused-vars
+  else chars = [...s].length;
+  if (wordSeg) { for (const w of wordSeg.segment(s)) if (w.isWordLike) words++; }
+  else words = (s.match(/\S+/g) || []).length;
+  return { chars, words };
+}
+
+export const fmtNum = (n) => nf.format(n);
+export const plural = (n, one, many = `${one}s`) => `${fmtNum(n)} ${n === 1 ? one : many}`;
+
 // ---------- dates ----------
 const rtf = new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' });
 export function fmtDate(d) {

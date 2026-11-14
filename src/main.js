@@ -26,7 +26,8 @@ import { createVault, unlockVault, rewrapVault, encryptJson, decryptJson, noteAa
 import { renderMarkdown, snippet } from './markdown.js';
 import { decodeFile, parseOnePlusExport } from './importer.js';
 import { createSearch } from './search.js';
-import { $, $$, h, sleep, toast, copySensitive, strength, bindMeter, fmtDate, fmtFull, download, slug, today } from './util.js';
+import { $, $$, h, sleep, toast, copySensitive, strength, bindMeter, fmtDate, fmtFull, download, slug, today, textStats, plural } from './util.js';
+import { NoteHistory } from './history.js';
 import { icon, mountIcons } from './icons.js';
 
 const ALLOW_SIGNUP = import.meta.env.VITE_ALLOW_SIGNUP !== 'false';
@@ -69,7 +70,12 @@ const S = {
   listTimer: null,
   mode: 'view',         // open note: 'view' (rendered) or 'edit'
   openSnapshot: null,   // content when the note was opened (for Undo)
+  discreteNext: false,  // next recorded edit is its own undo step (toolbar, checkbox…)
+  metaRaf: 0,
 };
+
+// Undo/redo per note for this unlocked session — memory only, wiped on lock.
+const history = new NoteHistory();
 
 // ---------- boot ----------
 main();
@@ -595,6 +601,7 @@ async function lock(message, silent = false) {
   $('#grid-pinned').replaceChildren();
   $('#grid-others').replaceChildren();
   cardCache.clear();
+  history.clear(); // undo history holds old note versions
   resetEditor();
   search?.reset(); // also terminates the worker holding decrypted text
   if (!silent) {
@@ -947,6 +954,8 @@ function openNote(id, mode = 'view') {
   const dlg = $('#dlg-note');
   setMode(mode, { render: false });
   fillEditor(false); // renders the preview once for the chosen mode
+  history.open(id, editorState(n));
+  updateHistoryButtons();
   if (!dlg.open) dlg.showModal();
   $('#note-scroll').scrollTop = 0;
   setStatus(n.unsaved ? 'empty' : 'saved');
@@ -966,7 +975,8 @@ function resetEditor() {
   $('#note-body').value = '';
   $('#note-mirror').textContent = '';
   $('#preview').replaceChildren();
-  $('#note-meta').textContent = '';
+  $('#note-stats').replaceChildren();
+  $('#note-edited').textContent = '';
 }
 
 /** Close the dialog: save, or discard/delete the note if it's empty. */
@@ -1003,6 +1013,8 @@ function fillEditor(fromRemote) {
     title.value = n.title;
     body.value = n.body;
     body.setSelectionRange(Math.min(s, body.value.length), Math.min(e, body.value.length));
+    S.discreteNext = true;
+    recordHistory(); // the remote version is its own undo step
     toast('Updated from another device.');
   } else {
     title.value = n.title;
@@ -1017,13 +1029,78 @@ function fillEditor(fromRemote) {
   updateMeta();
 }
 
+/** Text currently selected in the open note (editor, title or rendered view), else ''. */
+function selectedText() {
+  const a = document.activeElement;
+  if (a === $('#note-body') || a === $('#note-title')) return a.value.slice(a.selectionStart, a.selectionEnd);
+  const sel = window.getSelection();
+  if (sel && !sel.isCollapsed && $('#preview').contains(sel.anchorNode)) return sel.toString();
+  return '';
+}
+
+/** Footer: "1,234 chars · 210 words", plus "Selected 45 chars · 8 words of" when text is selected. */
 function updateMeta() {
   const n = S.notes.get(S.currentId);
   if (!n) return;
-  const words = (n.body.match(/\S+/g) || []).length;
-  const el = $('#note-meta');
-  el.textContent = `${words} word${words === 1 ? '' : 's'} · Edited ${fmtDate(n.updatedAt)}`;
-  el.title = `Created ${fmtFull(n.createdAt)}\nEdited ${fmtFull(n.updatedAt)}`;
+  const all = textStats(n.body);
+  const sel = selectedText();
+  const parts = [`${plural(all.chars, 'char')} · ${plural(all.words, 'word')}`];
+  if (sel) {
+    const s = textStats(sel);
+    parts.unshift(h('strong', { class: 'sel-stats' }, `Selected ${plural(s.chars, 'char')} · ${plural(s.words, 'word')}`), ' of ');
+  }
+  $('#note-stats').replaceChildren(...parts);
+  $('#note-edited').textContent = ` · Edited ${fmtDate(n.updatedAt)}`;
+  $('#note-meta').title = `Created ${fmtFull(n.createdAt)}\nEdited ${fmtFull(n.updatedAt)}`;
+}
+
+function scheduleMeta() {
+  cancelAnimationFrame(S.metaRaf);
+  S.metaRaf = requestAnimationFrame(updateMeta);
+}
+
+// ---------- undo / redo (session only) ----------
+const editorState = (n) => ({ title: n.title, body: n.body, caret: $('#note-body').selectionEnd });
+
+/** Record the open note's state after a change. */
+function recordHistory() {
+  const n = S.notes.get(S.currentId);
+  if (!n) return;
+  history.record(n.id, editorState(n), { discrete: S.discreteNext });
+  S.discreteNext = false;
+  updateHistoryButtons();
+}
+
+function updateHistoryButtons() {
+  const id = S.currentId;
+  $('#btn-undo').disabled = !id || !history.canUndo(id);
+  $('#btn-redo').disabled = !id || !history.canRedo(id);
+}
+
+function undoRedo(redo) {
+  const n = S.notes.get(S.currentId);
+  if (!n) return;
+  const state = redo ? history.redo(n.id) : history.undo(n.id);
+  if (!state) return;
+  n.title = state.title;
+  n.body = state.body;
+  $('#note-title').value = n.title;
+  const ta = $('#note-body');
+  ta.value = n.body;
+  syncMirror();
+  if (S.mode === 'edit') {
+    if (document.activeElement !== $('#note-title')) {
+      const c = Math.min(state.caret ?? n.body.length, n.body.length);
+      ta.focus();
+      ta.setSelectionRange(c, c);
+      keepCaretVisible();
+    }
+  } else {
+    renderPreview();
+  }
+  markDirty(); // saves the restored version like any edit
+  search?.bodyEdited();
+  updateHistoryButtons();
 }
 
 function renderPreview() {
@@ -1046,6 +1123,8 @@ function toggleTask(lineNo, checked) {
   $('#note-body').value = n.body;
   syncMirror();
   markDirty();
+  S.discreteNext = true;
+  recordHistory();
   renderPreview();
 }
 
@@ -1057,7 +1136,7 @@ function markDirty() {
   setStatus(n.unsaved && isEmptyNote(n) ? 'empty' : 'unsaved');
   scheduleSave();
   scheduleList();
-  updateMeta();
+  scheduleMeta();
   search?.notesChanged();
 }
 
@@ -1194,6 +1273,7 @@ function prefixLines(prefix, numbered = false) {
 function applyMd(kind) {
   if (S.mode !== 'edit') return;
   const ta = $('#note-body');
+  S.discreteNext = true; // formatting is its own undo step
   switch (kind) {
     case 'bold': return wrap('**');
     case 'italic': return wrap('*');
@@ -1421,6 +1501,7 @@ function wireApp() {
     if (!n) return;
     n.title = e.target.value;
     markDirty();
+    recordHistory();
   });
   $('#note-title').addEventListener('keydown', (e) => {
     if (e.key === 'Enter') {
@@ -1437,12 +1518,32 @@ function wireApp() {
     n.body = body.value;
     syncMirror();
     markDirty();
+    recordHistory();
     search?.bodyEdited(); // keep editor highlights aligned while typing
     keepCaretVisible();
   });
   body.addEventListener('keyup', (e) => {
     if (/^(Arrow|Page|Home|End|Enter)/.test(e.key)) keepCaretVisible();
   });
+
+  // Undo / redo: our own per-note history replaces the textarea's native one, so
+  // checkbox ticks, toolbar actions and remote updates are undoable too.
+  $('#btn-undo').addEventListener('click', () => undoRedo(false));
+  $('#btn-redo').addEventListener('click', () => undoRedo(true));
+  for (const el of [body, $('#note-title')]) {
+    el.addEventListener('beforeinput', (e) => { // e.g. mobile keyboards, context menu
+      if (e.inputType === 'historyUndo' || e.inputType === 'historyRedo') {
+        e.preventDefault();
+        undoRedo(e.inputType === 'historyRedo');
+      }
+    });
+  }
+
+  // Selection → "Selected N chars · M words" in the footer
+  document.addEventListener('selectionchange', () => { if (dlg.open) scheduleMeta(); });
+  for (const el of [body, $('#note-title')]) {
+    for (const ev of ['select', 'selectionchange', 'keyup', 'mouseup', 'blur']) el.addEventListener(ev, () => scheduleMeta());
+  }
   body.addEventListener('keydown', (e) => {
     const mod = e.ctrlKey || e.metaKey;
     if (e.key === 'Enter' && !mod && !e.shiftKey && !e.altKey) return handleListEnter(e);
@@ -1483,6 +1584,13 @@ function wireApp() {
       return;
     }
     if (alt && e.code === 'KeyL') { e.preventDefault(); lock(); return; }
+    // Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y inside an open note (not when another dialog is on top)
+    if (mod && !e.altKey && dlg.open && $$('dialog[open]').length === 1
+      && (e.code === 'KeyZ' || (e.code === 'KeyY' && !e.shiftKey))) {
+      e.preventDefault(); // also suppresses the textarea's native undo
+      undoRedo(e.code === 'KeyY' || e.shiftKey);
+      return;
+    }
     if (mod && !e.shiftKey && !e.altKey && e.code === 'KeyS') { e.preventDefault(); saveNow(); return; }
     if (alt && e.code === 'KeyP' && S.currentId) {
       e.preventDefault();

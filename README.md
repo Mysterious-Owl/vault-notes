@@ -73,6 +73,8 @@ The home page shows all notes as cards (Pinned first, then Others). Grid / list 
 | Hide a sensitive value | `||4111 1111 1111 1111||` or select text → **Secret** (<kbd>Alt</kbd>+<kbd>H</kbd>) |
 | Reveal / copy a secret | Click it to reveal. Use the copy icon to copy (the clipboard clears after 30 s) |
 | Bold / italic / link | <kbd>Ctrl</kbd>+<kbd>B</kbd> / <kbd>Ctrl</kbd>+<kbd>I</kbd> / <kbd>Alt</kbd>+<kbd>K</kbd> |
+| Undo / redo | <kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd> or <kbd>Ctrl</kbd>+<kbd>Y</kbd>, or the ↶ ↷ buttons. Covers typing, formatting, ticked checkboxes and title changes. History lives in memory for this session only (never stored, never synced) and is wiped on lock |
+| Character / word count | Footer of the open note; select text to also see the selection's count |
 | Auto-lock | Settings → 1 to 30 minutes of inactivity (default 5) |
 | Export | Download icon in a note (that note as `.md`), or Settings → **Export & backup** (all `.md`, all `.json`, **Encrypted backup**) |
 | Import old notes | Settings → **Import** → choose the OnePlus Notes CSV/TSV export → review → Import (re-running skips already-imported notes) |
@@ -147,6 +149,7 @@ index.html               app shell: all screens and dialogs (no inline JS/CSS)
 src/main.js              app controller (auth, vault, home grid, note dialog, sync, settings)
 src/crypto.js            encryption (PBKDF2 → AES-GCM key wrapping, note encryption)
 src/biometric.js         fingerprint unlock (WebAuthn passkey + PRF)
+src/history.js           session undo/redo (memory only)
 src/search.js            search UI, highlights, match navigation
 src/searchcore.js        matching helpers shared with the worker
 src/search.worker.js     search worker (killed after 1.5 s)

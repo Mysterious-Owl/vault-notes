@@ -429,7 +429,9 @@ input:focus, select:focus { outline: none; border-color: var(--accent); box-shad
 .save-status[data-state=error] .dot-ind { background: var(--danger); }
 .save-status[data-state=error] { color: var(--danger); }
 @keyframes pulse { 50% { opacity: .3; } }
-#note-meta { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#note-meta { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.sel-stats { color: var(--accent); font-weight: 650; }
+.icon-btn:disabled { opacity: .35; cursor: default; background: none; }
 .nd-foot { display: flex; align-items: center; gap: 4px; padding: 8px 12px 10px 16px; border-top: 1px solid var(--border); }
 .btn.sm { padding: 6px 12px; font-size: 0.85rem; }
 .btn.sm .icon { width: 15px; height: 15px; }
@@ -580,7 +582,7 @@ input:focus, select:focus { outline: none; border-color: var(--accent); box-shad
   #note-body, .note-mirror { padding: 8px 16px 24px; }
   .note-dialog .preview { padding: 6px 16px 18px; }
   .nd-meta { padding: 6px 16px; }
-  #note-meta { display: none; }
+  #note-edited { display: none; }
   .find-bar { right: 52px; }
   .card { padding: 26px 20px; }
 }

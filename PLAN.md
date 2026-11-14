@@ -109,6 +109,7 @@ DEK ──AES-256-GCM wrap with device KEK──► stored in that device's loca
 
 - [x] Sign up / sign in / verify email / reset account password / sign out
 - [x] Create vault passphrase (strength meter) / unlock / lock / change passphrase
+- [x] Session undo/redo per note (memory only, wiped on lock); character/word count incl. selection
 - [x] Add (floating **+**), edit (autosave), pin and delete notes. Delete is instant with **Undo**;
       empty / whitespace-only notes are never saved
 - [x] Home grid of note cards (masonry; grid or list in Settings); click = view (tick checkboxes),
@@ -144,6 +145,7 @@ DEK ──AES-256-GCM wrap with device KEK──► stored in that device's loca
 | `src/main.js` | App controller: auth flow, vault, home grid, note dialog, sync, saving, export, import UI, settings, auto-lock |
 | `src/crypto.js` | Key derivation, key wrapping, note encryption |
 | `src/biometric.js` | Fingerprint unlock: passkey + PRF → device key wrapping the vault key |
+| `src/history.js` | Per-note undo/redo for the session (memory only) |
 | `src/search.js` | Search UI, highlights (CSS Custom Highlight API), match navigation |
 | `src/searchcore.js` | Pure matching helpers (shared with the worker) |
 | `src/search.worker.js` | Runs searches off the main thread (killed after 1.5 s) |
