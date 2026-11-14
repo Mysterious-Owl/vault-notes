@@ -855,7 +855,6 @@ function renderList() {
 
   $('#home-empty').hidden = shown.length > 0;
   $('#home-empty-text').textContent = filtering ? search.emptyMessage() : 'Notes you add appear here';
-  $('#composer').hidden = filtering;
 
   // drop cached cards of deleted notes
   for (const id of cardCache.keys()) if (!S.notes.has(id)) cardCache.delete(id);
@@ -864,11 +863,11 @@ function renderList() {
 function setLayout(layout) {
   prefs.layout = layout === 'list' ? 'list' : 'grid';
   savePrefs();
-  const btn = $('#btn-layout');
-  const next = prefs.layout === 'list' ? 'grid' : 'list';
-  btn.replaceChildren(icon(next === 'grid' ? 'grid' : 'rows'));
-  btn.title = next === 'grid' ? 'Grid view' : 'List view';
-  btn.setAttribute('aria-label', btn.title);
+  for (const b of $$('#set-layout [data-layout]')) {
+    const on = b.dataset.layout === prefs.layout;
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-pressed', String(on));
+  }
   $('#home').classList.toggle('layout-list', prefs.layout === 'list');
   renderList();
 }
@@ -1331,12 +1330,10 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) chec
 function wireApp() {
   const dlg = $('#dlg-note');
 
-  // top bar & composer
-  $('#btn-lock').addEventListener('click', () => lock());
-  $('#btn-layout').addEventListener('click', () => setLayout(prefs.layout === 'list' ? 'grid' : 'list'));
-  $('#btn-compose').addEventListener('click', () => newNote());
+  // top bar: logo locks; floating + creates a note; layout lives in Settings
+  $('#btn-brand').addEventListener('click', () => lock());
   $('#btn-fab').addEventListener('click', () => newNote());
-  $('#btn-compose-list').addEventListener('click', () => newNote('- [ ] '));
+  for (const b of $$('#set-layout [data-layout]')) b.addEventListener('click', () => setLayout(b.dataset.layout));
 
   // cards: single click = view, double click = edit
   for (const grid of [$('#grid-pinned'), $('#grid-others')]) {

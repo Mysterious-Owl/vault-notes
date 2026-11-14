@@ -216,6 +216,7 @@ export function createSearch(hooks) {
   const input = $('#search');
   const box = $('#search-box');
   const meta = $('#search-meta');
+  const topbar = $('#topbar');
   const status = $('#search-status');
   const scopeBtn = $('#opt-scope');
   const optBtns = { caseSensitive: $('#opt-case'), wholeWord: $('#opt-word'), regex: $('#opt-regex') };
@@ -257,13 +258,20 @@ export function createSearch(hooks) {
     scopeBtn.classList.toggle('on', opts.scope !== 'all');
   }
 
+  /** The top bar's search expands (wider + a second line of options) while focused or in use. */
+  function setOpen() {
+    const open = document.activeElement === input || !!input.value;
+    topbar.classList.toggle('search-open', open);
+    meta.hidden = !open;
+  }
+
   function renderStatus() {
     const active = !!st.query;
-    meta.hidden = !active;
+    setOpen();
     box.classList.toggle('invalid', !!st.error);
     input.setAttribute('aria-invalid', String(!!st.error));
     status.classList.toggle('err', !!(st.error || st.slow));
-    if (!active) { status.textContent = ''; return; }
+    if (!active) { status.textContent = 'Type to search · Enter opens the first match'; return; }
     if (st.error) status.textContent = `Invalid regex: ${st.error.replace(/^Invalid regular expression: /, '')}`;
     else if (st.slow) status.textContent = 'Too slow — stopped after 1.5 s. Simplify the pattern.';
     else if (!st.results) status.textContent = 'Searching…';
@@ -468,10 +476,12 @@ export function createSearch(hooks) {
       if (first) { e.preventDefault(); first.focus(); }
     }
   });
-  for (const [k, b] of Object.entries(optBtns)) {
-    b.addEventListener('mousedown', (e) => e.preventDefault());
-    b.addEventListener('click', () => toggle(k));
-  }
+  input.addEventListener('focus', setOpen);
+  input.addEventListener('blur', () => setTimeout(setOpen, 0));
+  // Buttons on the second line must not steal focus (that would collapse the bar).
+  meta.addEventListener('mousedown', (e) => { if (e.target.closest('button')) e.preventDefault(); });
+  box.addEventListener('mousedown', (e) => { if (e.target !== input) { e.preventDefault(); input.focus(); } });
+  for (const [k, b] of Object.entries(optBtns)) b.addEventListener('click', () => toggle(k));
   scopeBtn.addEventListener('click', cycleScope);
   $('#btn-copy-matches').addEventListener('click', copyMatches);
   $('#find-prev').addEventListener('click', () => go(-1));

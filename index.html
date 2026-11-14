@@ -166,38 +166,33 @@
 
   <!-- App: home page -->
   <section id="screen-app" class="screen app" hidden>
-    <header class="topbar">
-      <div class="brand small"><span class="logo" data-icon="shield"></span><strong class="brand-name">Vault Notes</strong></div>
-      <div class="topbar-search">
-        <div class="search" id="search-box">
-          <span class="search-icon" data-icon="search"></span>
-          <input id="search" type="text" role="searchbox" placeholder="Search" title="Search notes (Alt+S)" autocomplete="off" spellcheck="false" autocapitalize="off" aria-label="Search notes" aria-describedby="search-status">
-          <div class="search-opts" role="group" aria-label="Search options">
-            <button type="button" class="opt" id="opt-case" title="Match case (Alt+I)" aria-label="Match case" aria-pressed="false">Aa</button>
-            <button type="button" class="opt" id="opt-word" title="Whole word (Alt+W)" aria-label="Whole word" aria-pressed="false"><span class="ww">ab</span></button>
-            <button type="button" class="opt" id="opt-regex" title="Regular expression (Alt+R)" aria-label="Regular expression" aria-pressed="false">.*</button>
+    <header class="topbar" id="topbar">
+      <div class="topbar-main">
+        <button type="button" class="brand small brand-btn" id="btn-brand" title="Lock (Esc)" aria-label="Lock vault"><span class="logo"><span class="li li-shield" data-icon="shield"></span><span class="li li-lock" data-icon="lock"></span></span><strong class="brand-name">Vault Notes</strong></button>
+        <div class="topbar-search">
+          <div class="search" id="search-box">
+            <span class="search-icon" data-icon="search"></span>
+            <input id="search" type="text" role="searchbox" placeholder="Search" title="Search notes (Alt+S)" autocomplete="off" spellcheck="false" autocapitalize="off" aria-label="Search notes" aria-describedby="search-status">
+          </div>
+          <!-- second line: appears when the search bar is open -->
+          <div class="search-meta" id="search-meta" hidden>
+            <div class="search-opts" role="group" aria-label="Search options">
+              <button type="button" class="opt" id="opt-case" title="Match case (Alt+I)" aria-label="Match case" aria-pressed="false">Aa</button>
+              <button type="button" class="opt" id="opt-word" title="Whole word (Alt+W)" aria-label="Whole word" aria-pressed="false"><span class="ww">ab</span></button>
+              <button type="button" class="opt" id="opt-regex" title="Regular expression (Alt+R)" aria-label="Regular expression" aria-pressed="false">.*</button>
+            </div>
+            <button type="button" class="scope-btn" id="opt-scope" aria-label="Which text to search"></button>
+            <span id="search-status" class="search-status" role="status"></span>
+            <button type="button" class="icon-btn sm" id="btn-copy-matches" title="Copy all matches (Alt+C) — clipboard clears in 30s" aria-label="Copy all matches" data-icon="copy"></button>
           </div>
         </div>
-      </div>
-      <div class="row top-actions">
-        <button class="icon-btn" type="button" id="btn-layout" title="Switch layout" aria-label="Switch layout"></button>
-        <button class="icon-btn" type="button" id="btn-settings" title="Settings" aria-label="Settings" data-icon="settings"></button>
-        <button class="icon-btn" type="button" id="btn-lock" title="Lock (Esc or Alt+L)" aria-label="Lock vault" data-icon="lock"></button>
+        <div class="row top-actions">
+          <button class="icon-btn" type="button" id="btn-settings" title="Settings" aria-label="Settings" data-icon="settings"></button>
+        </div>
       </div>
     </header>
 
     <main class="home" id="home">
-      <div class="search-meta" id="search-meta" hidden>
-        <button type="button" class="scope-btn" id="opt-scope" aria-label="Which text to search"></button>
-        <span id="search-status" class="search-status" role="status"></span>
-        <button type="button" class="icon-btn sm" id="btn-copy-matches" title="Copy all matches (Alt+C) — clipboard clears in 30s" aria-label="Copy all matches" data-icon="copy"></button>
-      </div>
-
-      <div class="composer" id="composer">
-        <button type="button" class="composer-input" id="btn-compose" title="New note (Alt+N)">Take a note…</button>
-        <button type="button" class="icon-btn" id="btn-compose-list" title="New checklist" aria-label="New checklist" data-icon="task"></button>
-      </div>
-
       <section id="sec-pinned" class="home-sec" hidden>
         <h2 class="sec-label">Pinned</h2>
         <div class="masonry" id="grid-pinned"></div>
@@ -308,6 +303,16 @@
           <option value="30">30 minutes</option>
         </select>
       </label>
+    </section>
+
+    <section class="set-section">
+      <h3>Appearance</h3>
+      <div class="field inline">Notes layout
+        <div class="seg" id="set-layout" role="group" aria-label="Notes layout">
+          <button type="button" data-layout="grid" data-icon="grid">Grid</button>
+          <button type="button" data-layout="list" data-icon="rows">List</button>
+        </div>
+      </div>
     </section>
 
     <section class="set-section" id="set-bio">

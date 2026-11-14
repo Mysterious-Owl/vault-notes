@@ -58,16 +58,16 @@ Open `https://<project-id>.web.app`.
 
 ## Using it
 
-The home page shows all notes as cards (Pinned first, then Others). Toggle grid / list in the top bar.
+The home page shows all notes as cards (Pinned first, then Others). Grid / list layout: Settings → Appearance.
 
 | Action | How |
 |---|---|
-| New note | Click **Take a note…** (or the checklist icon for a new checklist), or <kbd>Alt</kbd>+<kbd>N</kbd>. Empty notes are never saved |
+| New note | The floating **+** button (bottom right), or <kbd>Alt</kbd>+<kbd>N</kbd>. Empty notes are never saved |
 | View a note | **Single-click** a card (or <kbd>Enter</kbd>). Markdown is rendered and checkboxes can be ticked |
 | Edit a note | **Double-click** a card (or <kbd>Shift</kbd>+<kbd>Enter</kbd>), double-click inside a viewed note, or **Edit** / <kbd>Alt</kbd>+<kbd>P</kbd> |
 | Close a note | <kbd>Esc</kbd>, **Close**, or click outside. A note you emptied is deleted (with **Undo**) |
 | Delete | Trash icon in the note. Instant, with **Undo** |
-| Lock | <kbd>Esc</kbd> on the home page, the lock icon, or <kbd>Alt</kbd>+<kbd>L</kbd> |
+| Lock | Click the **logo**, press <kbd>Esc</kbd> on the home page, or <kbd>Alt</kbd>+<kbd>L</kbd> |
 | Hide a sensitive value | `||4111 1111 1111 1111||` or select text → **Secret** (<kbd>Alt</kbd>+<kbd>H</kbd>) |
 | Reveal / copy a secret | Click it to reveal. Use the copy icon to copy (the clipboard clears after 30 s) |
 | Bold / italic / link | <kbd>Ctrl</kbd>+<kbd>B</kbd> / <kbd>Ctrl</kbd>+<kbd>I</kbd> / <kbd>Alt</kbd>+<kbd>K</kbd> |
@@ -78,7 +78,7 @@ The home page shows all notes as cards (Pinned first, then Others). Toggle grid 
 
 ### Search
 
-Type in the search bar (<kbd>Alt</kbd>+<kbd>S</kbd>). Cards are filtered as you type, with matches highlighted.
+Click the search bar (<kbd>Alt</kbd>+<kbd>S</kbd>): it widens and a second line with the options below appears. Cards are filtered as you type, with matches highlighted.
 
 | Control | What it does |
 |---|---|
