@@ -33,16 +33,22 @@ function append(el, children) {
 }
 
 // ---------- toasts ----------
-export function toast(message, kind = 'info', ms = 3200) {
+/** toast('Saved', 'ok') or toast('Note deleted', 'info', 7000, {label: 'Undo', fn}) */
+export function toast(message, kind = 'info', ms = 3200, action = null) {
   const host = $('#toasts');
   if (!host) return;
-  const t = h('div', { class: `toast ${kind}`, role: kind === 'error' ? 'alert' : 'status' }, message);
-  host.append(t);
-  requestAnimationFrame(() => t.classList.add('in'));
-  setTimeout(() => {
+  const dismiss = () => {
     t.classList.remove('in');
     setTimeout(() => t.remove(), 300);
-  }, ms);
+  };
+  const t = h('div', { class: `toast ${kind}${action ? ' has-action' : ''}`, role: kind === 'error' ? 'alert' : 'status' },
+    h('span', null, message),
+    action ? h('button', { type: 'button', class: 'toast-action', onclick: () => { dismiss(); action.fn(); } }, action.label) : null,
+    action ? h('button', { type: 'button', class: 'toast-close', 'aria-label': 'Dismiss', onclick: dismiss }, '✕') : null,
+  );
+  host.append(t);
+  requestAnimationFrame(() => t.classList.add('in'));
+  setTimeout(dismiss, ms);
 }
 
 // ---------- clipboard (auto-clears) ----------

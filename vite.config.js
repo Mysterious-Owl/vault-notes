@@ -8,5 +8,6 @@ export default defineConfig({
     modulePreload: { polyfill: false }, // no injected inline helper
     chunkSizeWarningLimit: 800, // bundle is mostly the self-hosted Firebase SDK (~180 KB gzip)
   },
+  worker: { format: 'es' }, // search worker is loaded as a module worker
   server: { port: 5173, strictPort: true },
 });

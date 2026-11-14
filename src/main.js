@@ -13,22 +13,24 @@ import { getServices } from './firebase.js';
 import { createVault, unlockVault, rewrapVault, encryptJson, decryptJson, noteAad } from './crypto.js';
 import { renderMarkdown, snippet } from './markdown.js';
 import { decodeFile, parseOnePlusExport } from './importer.js';
+import { createSearch } from './search.js';
 import { $, $$, h, sleep, toast, copySensitive, strength, bindMeter, fmtDate, fmtFull, download, slug, today } from './util.js';
 import { icon, mountIcons } from './icons.js';
 
 const ALLOW_SIGNUP = import.meta.env.VITE_ALLOW_SIGNUP !== 'false';
 const SCREENS = ['loading', 'error', 'action', 'auth', 'verify', 'vault', 'app'];
 const MAX_CT = 880_000; // keep under the 900 KB rule limit
-const VIEWS = ['edit', 'split', 'preview'];
 
 let auth, db;
+let search = null; // search controller (see search.js)
 
 // ---------- preferences (UI only — never note data) ----------
 const prefs = (() => {
-  const d = { view: 'edit', autolock: 5 };
+  const d = { layout: 'grid', autolock: 5 };
   try { return { ...d, ...JSON.parse(localStorage.getItem('vn-prefs') || '{}') }; } catch { return d; }
 })();
-const savePrefs = () => { try { localStorage.setItem('vn-prefs', JSON.stringify({ view: prefs.view, autolock: prefs.autolock })); } catch { /* ignore */ } };
+// Only UI toggles are stored — never search terms or note data.
+const savePrefs = () => { try { localStorage.setItem('vn-prefs', JSON.stringify({ layout: prefs.layout, autolock: prefs.autolock, search: prefs.search })); } catch { /* ignore */ } };
 
 // ---------- state ----------
 const S = {
@@ -49,7 +51,10 @@ const S = {
   failedUnlocks: 0,
   pendingAuthMsg: null,
   listRaf: 0,
+  listTimer: null,
   previewRaf: 0,
+  mode: 'view',        // open note: 'view' (rendered) or 'edit'
+  openSnapshot: null,  // content when the note was opened (for Undo)
 };
 
 // ---------- boot ----------
@@ -70,6 +75,18 @@ function main() {
   wireApp();
   wireSettings();
   wireImport();
+  search = createSearch({
+    prefs,
+    savePrefs,
+    notes: () => [...S.notes.values()].filter((n) => !n.unsaved),
+    note: (id) => S.notes.get(id),
+    current: () => S.notes.get(S.currentId) || null,
+    view: () => (S.mode === 'edit' ? 'edit' : 'preview'),
+    orderedIds: () => sortedNotes().map((n) => n.id),
+    open: (id) => openNote(id),
+    onResults: renderList,
+    copy: copySensitive,
+  });
   const action = readActionLink();
   if (action) handleAction(action).catch(fatal);
   onAuthStateChanged(auth, (user) => route(user).catch(fatal));
@@ -242,7 +259,6 @@ async function route(user) {
 
 const vaultRef = () => doc(db, 'users', S.user.uid);
 const notesCol = () => collection(db, 'users', S.user.uid, 'notes');
-const noteRef = (id) => doc(db, 'users', S.user.uid, 'notes', id);
 
 function resetForms() {
   for (const f of $$('form')) f.reset();
@@ -487,9 +503,9 @@ function enterApp(key) {
   S.notes.clear();
   S.currentId = null;
   msg($('#vault-msg'), '');
-  closeEditor(true);
-  setView(prefs.view);
+  resetEditor();
   showScreen('app');
+  renderList();
   startSync();
   startIdle();
 }
@@ -507,15 +523,14 @@ async function lock(message, silent = false) {
   S.dirty = false;
   clearTimeout(S.saveTimer);
   stopIdle();
+  S.openSnapshot = null;
   // wipe decrypted content from the DOM
-  $('#note-list').replaceChildren();
-  $('#preview').replaceChildren();
-  $('#note-title').value = '';
-  $('#note-body').value = '';
-  $('#search').value = '';
-  for (const d of $$('dialog[open]')) d.close();
-  $('#export-menu').hidden = true;
-  closeEditor(true);
+  for (const d of $$('dialog[open]')) d.close(); // S.currentId is already null: no save/delete
+  $('#grid-pinned').replaceChildren();
+  $('#grid-others').replaceChildren();
+  cardCache.clear();
+  resetEditor();
+  search?.reset(); // also terminates the worker holding decrypted text
   if (!silent) {
     showVault('unlock');
     if (message) msg($('#vault-msg'), message, 'info');
@@ -552,7 +567,13 @@ async function applyChanges(changes, epoch, key, uid) {
     if (epoch !== S.epoch) return;
     if (c.type === 'removed') {
       S.notes.delete(c.id);
-      if (S.currentId === c.id) { closeEditor(true); toast('This note was deleted on another device.'); }
+      if (S.currentId === c.id) {
+        S.currentId = null;
+        S.dirty = false;
+        $('#dlg-note').close();
+        resetEditor();
+        toast('This note was deleted on another device.');
+      }
       continue;
     }
     const ts = { createdAt: toDate(c.data.createdAt), updatedAt: toDate(c.data.updatedAt) };
@@ -595,6 +616,7 @@ async function applyChanges(changes, epoch, key, uid) {
   if (refreshCurrent) fillEditor(true);
   renderList();
   updateMeta();
+  search?.notesChanged();
 }
 
 // ---------- saving ----------
@@ -646,13 +668,22 @@ function saveNow() {
   const n = S.notes.get(id);
   if (!n) return S.saveChain;
   S.dirty = false;
+  // A new note is only created on the server once it has real content.
+  let create = false;
+  if (n.unsaved) {
+    if (isEmptyNote(n)) { setStatus('empty'); return S.saveChain; }
+    n.unsaved = false;
+    create = true;
+  }
   setStatus('saving');
-  queueWrite(id, payloadOf(n), false)
+  queueWrite(id, payloadOf(n), create)
     .then(() => {
       if (S.currentId === id && !S.dirty && S.pending === 0) setStatus('saved');
+      if (create) scheduleList();
     })
     .catch((err) => {
       console.error(err);
+      if (create) n.unsaved = true; // retry the create on the next save
       if (S.currentId === id) { S.dirty = true; setStatus('error'); }
       toast(err.code === 'too-large' ? err.message : 'Could not save the note. Check your connection.', 'error', 6000);
     });
@@ -666,91 +697,230 @@ function setStatus(state) {
     saved: 'Encrypted · saved',
     saving: navigator.onLine ? 'Encrypting & saving…' : 'Offline — will sync when online',
     unsaved: 'Unsaved changes',
+    empty: 'Empty notes aren’t saved',
     error: 'Save failed — edit to retry',
   }[state];
 }
 
 window.addEventListener('beforeunload', (e) => {
-  if (S.dirty || S.pending > 0) {
+  const n = S.notes.get(S.currentId);
+  const emptyDraft = n?.unsaved && isEmptyNote(n);
+  if (S.pending > 0 || (S.dirty && !emptyDraft)) {
     saveNow();
     e.preventDefault();
     e.returnValue = '';
   }
 });
 
-// ---------- list ----------
+// ---------- home grid ----------
+const CARD_MIN = 240;  // px — minimum card column width
+const CARD_GAP = 16;
+const cardCache = new Map(); // id -> {key, el}  (decrypted DOM; wiped on lock)
+let clickTimer = null;
+
+/** Notes shown on the home page (drafts that were never saved are excluded). */
 function sortedNotes() {
-  return [...S.notes.values()].sort((a, b) =>
-    (b.pinned - a.pinned) || (b.updatedAt - a.updatedAt));
+  return [...S.notes.values()]
+    .filter((n) => !n.unsaved)
+    .sort((a, b) => (b.pinned - a.pinned) || (b.updatedAt - a.updatedAt));
 }
 
 const displayTitle = (n) => n.title.trim() || n.body.trim().split('\n')[0].replace(/^#+\s*/, '').replace(/\|\|[^|\n]+?\|\|/g, '••••').slice(0, 80) || 'Untitled';
+const isEmptyNote = (n) => !n.title.trim() && !n.body.trim();
 
 function scheduleList() {
   cancelAnimationFrame(S.listRaf);
-  S.listRaf = requestAnimationFrame(renderList);
+  clearTimeout(S.listTimer);
+  // While a note is open the grid is behind the dialog: refresh it lazily.
+  if ($('#dlg-note').open) S.listTimer = setTimeout(renderList, 400);
+  else S.listRaf = requestAnimationFrame(renderList);
+}
+
+function buildCard(n, filtering) {
+  const card = h('article', {
+    class: `card-note${n.broken ? ' broken' : ''}`,
+    tabindex: '0',
+    role: 'button',
+    'aria-label': `Note: ${n.broken ? 'cannot decrypt' : displayTitle(n)}. Enter to view, Shift+Enter to edit.`,
+    dataset: { id: n.id },
+  });
+  if (n.broken) {
+    card.append(h('h3', { class: 'cn-title' }, '⚠ Cannot decrypt'), h('p', { class: 'cn-snippet muted' }, 'Encrypted with a different key or corrupted.'));
+    return card;
+  }
+  if (n.pinned) card.append(h('span', { class: 'cn-pin', title: 'Pinned' }, icon('pin')));
+  if (n.title.trim()) card.append(h('h3', { class: 'cn-title' }, filtering ? search.titleNodes(n, n.title) : n.title));
+  const snip = filtering ? search.snippetNodes(n) : null;
+  if (snip) card.append(h('p', { class: 'cn-snippet' }, snip));
+  else if (n.body.trim()) card.append(h('div', { class: 'cn-body md' }, renderMarkdown(n.body.slice(0, 3000))));
+  else if (!n.title.trim()) card.append(h('p', { class: 'cn-snippet muted' }, 'Empty note'));
+  card.append(h('div', { class: 'cn-foot' }, h('time', { datetime: n.updatedAt.toISOString(), title: fmtFull(n.updatedAt) }, fmtDate(n.updatedAt))));
+  return card;
+}
+
+function cardFor(n, filtering) {
+  if (filtering) return buildCard(n, true);
+  const key = `${n.broken ? 1 : 0}|${n.pinned ? 1 : 0}|${+n.updatedAt}|${n.title}|${n.body}`;
+  const hit = cardCache.get(n.id);
+  if (hit && hit.key === key) {
+    // refresh the relative time only
+    const t = hit.el.querySelector('.cn-foot time');
+    if (t) t.textContent = fmtDate(n.updatedAt);
+    return hit.el;
+  }
+  const el = buildCard(n, false);
+  cardCache.set(n.id, { key, el });
+  return el;
+}
+
+function columnCount(container) {
+  if (prefs.layout === 'list') return 1;
+  const w = container.clientWidth || $('#home').clientWidth;
+  return Math.max(1, Math.floor((w + CARD_GAP) / (CARD_MIN + CARD_GAP)));
+}
+
+/** Masonry: place each card in the currently shortest column (keeps row-ish reading order). */
+function layoutGrid(container, cards) {
+  const cols = columnCount(container);
+  container.dataset.cols = String(cols);
+  const colEls = Array.from({ length: cols }, () => h('div', { class: 'mcol' }));
+  container.replaceChildren(...colEls);
+  const heights = new Array(cols).fill(0);
+  for (const c of cards) {
+    let i = 0;
+    for (let k = 1; k < cols; k++) if (heights[k] < heights[i] - 1) i = k;
+    colEls[i].append(c);
+    heights[i] = colEls[i].offsetHeight;
+    const body = c.querySelector('.cn-body');
+    if (body) body.classList.toggle('clipped', body.scrollHeight > body.clientHeight + 1); // fade long notes
+  }
 }
 
 function renderList() {
-  const list = $('#note-list');
-  const q = $('#search').value.trim().toLowerCase();
+  clearTimeout(S.listTimer);
+  if (!S.key) return;
+  const filtering = !!search?.filtering();
   const all = sortedNotes();
-  const shown = q ? all.filter((n) => !n.broken && (n.title + '\n' + n.body).toLowerCase().includes(q)) : all;
+  const shown = filtering ? all.filter((n) => !n.broken && search.hits(n.id)) : all;
+  const pinned = shown.filter((n) => n.pinned);
+  const others = shown.filter((n) => !n.pinned);
 
   $('#note-count').textContent = `${all.length} note${all.length === 1 ? '' : 's'}`;
+  $('#sec-pinned').hidden = !pinned.length;
+  $('#lbl-others').hidden = !pinned.length || !others.length;
+  layoutGrid($('#grid-pinned'), pinned.map((n) => cardFor(n, filtering)));
+  layoutGrid($('#grid-others'), others.map((n) => cardFor(n, filtering)));
 
-  if (!shown.length) {
-    list.replaceChildren(h('li', { class: 'list-empty' }, q ? 'No matching notes.' : 'No notes yet.'));
-    return;
-  }
+  $('#home-empty').hidden = shown.length > 0;
+  $('#home-empty-text').textContent = filtering ? search.emptyMessage() : 'Notes you add appear here';
+  $('#composer').hidden = filtering;
 
-  list.replaceChildren(...shown.map((n) => {
-    const active = n.id === S.currentId;
-    const open = () => openNote(n.id);
-    return h('li', {
-      class: `note-item${active ? ' active' : ''}${n.broken ? ' broken' : ''}`,
-      role: 'option',
-      tabindex: '0',
-      'aria-selected': String(active),
-      onclick: open,
-      onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } },
-    },
-      h('div', { class: 'ni-top' },
-        n.pinned ? icon('pin', 'ni-pin') : null,
-        h('span', { class: 'ni-title' }, n.broken ? '⚠ Cannot decrypt' : displayTitle(n)),
-        h('time', { class: 'ni-date', datetime: n.updatedAt.toISOString() }, fmtDate(n.updatedAt)),
-      ),
-      h('div', { class: 'ni-snippet' }, n.broken ? 'This note was encrypted with a different key or is corrupted.' : (snippet(n.body) || 'Empty note')),
-    );
-  }));
+  // drop cached cards of deleted notes
+  for (const id of cardCache.keys()) if (!S.notes.has(id)) cardCache.delete(id);
 }
 
-// ---------- editor ----------
-function openNote(id) {
-  if (S.currentId && S.currentId !== id) saveNow();
-  const n = S.notes.get(id);
-  if (!n) return;
-  if (n.broken) { toast('This note cannot be decrypted with your key.', 'error'); return; }
-  S.currentId = id;
-  S.dirty = false;
-  fillEditor(false);
-  $('#empty-state').hidden = true;
-  $('#editor').hidden = false;
-  $('#screen-app').classList.add('show-editor');
-  setStatus('saved');
+function setLayout(layout) {
+  prefs.layout = layout === 'list' ? 'list' : 'grid';
+  savePrefs();
+  const btn = $('#btn-layout');
+  const next = prefs.layout === 'list' ? 'grid' : 'list';
+  btn.replaceChildren(icon(next === 'grid' ? 'grid' : 'rows'));
+  btn.title = next === 'grid' ? 'Grid view' : 'List view';
+  btn.setAttribute('aria-label', btn.title);
+  $('#home').classList.toggle('layout-list', prefs.layout === 'list');
   renderList();
 }
 
-function closeEditor(silent) {
-  if (!silent) saveNow();
-  S.currentId = null;
+// ---------- note dialog ----------
+function syncMirror() {
+  const n = S.notes.get(S.currentId);
+  // The mirror sizes the auto-growing editor and carries search highlights.
+  $('#note-mirror').textContent = `${n ? n.body : ''}\n`;
+}
+
+/** The editor auto-grows inside the dialog's scroller, so scroll that to follow the caret. */
+function keepCaretVisible() {
+  const ta = $('#note-body');
+  const node = $('#note-mirror').firstChild;
+  if (!node || document.activeElement !== ta || S.mode !== 'edit') return;
+  const pos = Math.min(ta.selectionEnd, node.length - 1);
+  if (pos < 0) return;
+  const r = new Range();
+  r.setStart(node, pos);
+  r.setEnd(node, pos + 1);
+  const rect = r.getBoundingClientRect();
+  if (!rect.height) return;
+  const sc = $('#note-scroll');
+  const box = sc.getBoundingClientRect();
+  if (rect.bottom > box.bottom - 12) sc.scrollTop += rect.bottom - box.bottom + 40;
+  else if (rect.top < box.top + 8) sc.scrollTop -= box.top - rect.top + 40;
+}
+
+function setMode(mode) {
+  S.mode = mode === 'edit' ? 'edit' : 'view';
+  $('#panes').dataset.view = S.mode === 'edit' ? 'edit' : 'preview';
+  $('#dlg-note').dataset.mode = S.mode;
+  const btn = $('#btn-mode');
+  btn.replaceChildren(icon(S.mode === 'edit' ? 'eye' : 'pen'), S.mode === 'edit' ? 'View' : 'Edit');
+  $('#toolbar').hidden = S.mode !== 'edit';
+  renderPreview();
+}
+
+function openNote(id, mode = 'view') {
+  const n = S.notes.get(id);
+  if (!n) return;
+  if (n.broken) { toast('This note cannot be decrypted with your key.', 'error'); return; }
+  if (S.currentId && S.currentId !== id) closeNote();
+  S.currentId = id;
   S.dirty = false;
-  $('#editor').hidden = true;
-  $('#empty-state').hidden = false;
-  $('#screen-app').classList.remove('show-editor');
+  S.openSnapshot = { title: n.title, body: n.body, pinned: n.pinned };
+  const dlg = $('#dlg-note');
+  fillEditor(false);
+  setMode(mode);
+  if (!dlg.open) dlg.showModal();
+  $('#note-scroll').scrollTop = 0;
+  setStatus(n.unsaved ? 'empty' : 'saved');
+  if (mode === 'edit') {
+    const ta = $('#note-body');
+    ta.focus();
+    ta.setSelectionRange(ta.value.length, ta.value.length);
+  } else {
+    $('#btn-close').focus();
+  }
+  search?.refreshNote({ keep: false, scroll: true }); // jump to the first match
+}
+
+/** Wipe the editor DOM (decrypted text) — used on close and lock. */
+function resetEditor() {
   $('#note-title').value = '';
   $('#note-body').value = '';
+  $('#note-mirror').textContent = '';
   $('#preview').replaceChildren();
+  $('#note-meta').textContent = '';
+}
+
+/** Close the dialog: save, or discard/delete the note if it's empty. */
+function closeNote() {
+  const id = S.currentId;
+  const n = S.notes.get(id);
+  if (n) {
+    if (isEmptyNote(n)) {
+      clearTimeout(S.saveTimer);
+      S.dirty = false;
+      if (n.unsaved) S.notes.delete(id);
+      else removeNote(id, { message: 'Empty note deleted.', restore: S.openSnapshot });
+    } else {
+      saveNow();
+    }
+  }
+  S.currentId = null;
+  S.dirty = false;
+  S.openSnapshot = null;
+  const dlg = $('#dlg-note');
+  if (dlg.open) dlg.close();
+  resetEditor();
+  search?.refreshNote();
+  renderList();
 }
 
 function fillEditor(fromRemote) {
@@ -767,8 +937,8 @@ function fillEditor(fromRemote) {
   } else {
     title.value = n.title;
     body.value = n.body;
-    body.scrollTop = 0;
   }
+  syncMirror();
   const pin = $('#btn-pin');
   pin.classList.toggle('on', n.pinned);
   pin.setAttribute('aria-pressed', String(n.pinned));
@@ -781,24 +951,19 @@ function updateMeta() {
   const n = S.notes.get(S.currentId);
   if (!n) return;
   const words = (n.body.match(/\S+/g) || []).length;
-  $('#note-meta').textContent = `${words} word${words === 1 ? '' : 's'} · edited ${fmtDate(n.updatedAt)} · created ${fmtFull(n.createdAt)}`;
+  const el = $('#note-meta');
+  el.textContent = `${words} word${words === 1 ? '' : 's'} · Edited ${fmtDate(n.updatedAt)}`;
+  el.title = `Created ${fmtFull(n.createdAt)}\nEdited ${fmtFull(n.updatedAt)}`;
 }
 
 function renderPreview() {
-  if (prefs.view === 'edit') return;
   const n = S.notes.get(S.currentId);
-  if (!n) return;
-  const pv = $('#preview');
-  if (!n.body.trim()) {
-    pv.replaceChildren(h('p', { class: 'muted' }, 'Nothing to preview yet.'));
-    return;
+  if (n && S.mode !== 'edit') {
+    const pv = $('#preview');
+    if (!n.body.trim()) pv.replaceChildren(h('p', { class: 'muted' }, 'Empty note — double-click to write.'));
+    else pv.replaceChildren(renderMarkdown(n.body, { onToggleTask: toggleTask, onCopy: copySensitive }));
   }
-  pv.replaceChildren(renderMarkdown(n.body, { onToggleTask: toggleTask, onCopy: copySensitive }));
-}
-
-function schedulePreview() {
-  cancelAnimationFrame(S.previewRaf);
-  S.previewRaf = requestAnimationFrame(renderPreview);
+  search?.refreshNote({ keep: true, scroll: false });
 }
 
 function toggleTask(lineNo, checked) {
@@ -809,6 +974,7 @@ function toggleTask(lineNo, checked) {
   lines[lineNo] = lines[lineNo].replace(/\[( |x|X)\]/, checked ? '[x]' : '[ ]');
   n.body = lines.join('\n');
   $('#note-body').value = n.body;
+  syncMirror();
   markDirty();
   renderPreview();
 }
@@ -818,75 +984,104 @@ function markDirty() {
   if (!n) return;
   n.updatedAt = new Date();
   S.dirty = true;
-  setStatus('unsaved');
+  setStatus(n.unsaved && isEmptyNote(n) ? 'empty' : 'unsaved');
   scheduleSave();
   scheduleList();
+  updateMeta();
+  search?.notesChanged();
 }
 
-function setView(v) {
-  if (!VIEWS.includes(v)) v = 'edit';
-  if (v === 'split' && matchMedia('(max-width: 900px)').matches) v = 'preview';
-  prefs.view = v;
-  savePrefs();
-  $('#panes').dataset.view = v;
-  for (const b of $$('.seg [data-view]')) {
-    const on = b.dataset.view === v;
-    b.classList.toggle('on', on);
-    b.setAttribute('aria-pressed', String(on));
+/** Double-click in view mode: switch to edit and put the caret near the clicked text. */
+function editAtPoint(e) {
+  const n = S.notes.get(S.currentId);
+  if (!n) return;
+  let caret = n.body.length;
+  const pos = document.caretPositionFromPoint?.(e.clientX, e.clientY);
+  const r = pos ? null : document.caretRangeFromPoint?.(e.clientX, e.clientY);
+  const node = pos ? pos.offsetNode : r?.startContainer;
+  const offset = pos ? pos.offset : r?.startOffset;
+  if (node && node.nodeType === Node.TEXT_NODE && node.nodeValue.trim()) {
+    const idx = n.body.indexOf(node.nodeValue);
+    if (idx >= 0) caret = idx + Math.min(offset ?? 0, node.nodeValue.length);
   }
-  $('#toolbar').classList.toggle('disabled', v === 'preview');
-  renderPreview();
+  window.getSelection()?.removeAllRanges();
+  setMode('edit');
+  const ta = $('#note-body');
+  ta.focus();
+  ta.setSelectionRange(caret, caret);
+  // bring the caret line into view
+  const lineFrac = n.body.slice(0, caret).split('\n').length / Math.max(1, n.body.split('\n').length);
+  const sc = $('#note-scroll');
+  sc.scrollTop = Math.max(0, lineFrac * sc.scrollHeight - sc.clientHeight / 2);
 }
 
-async function newNote() {
+function newNote(initialBody = '') {
   if (!S.key) return;
-  saveNow();
+  if (S.currentId) closeNote();
   const id = doc(notesCol()).id;
   const now = new Date();
-  const note = { id, title: '', body: '', pinned: false, createdAt: now, updatedAt: now };
-  S.notes.set(id, note);
-  queueWrite(id, payloadOf(note), true).catch((err) => {
-    console.error(err);
-    toast('Could not create the note.', 'error');
-  });
-  $('#search').value = '';
-  if (prefs.view === 'preview') setView('edit');
-  openNote(id);
-  $('#note-title').focus();
+  // Not written to the server until it has content (empty notes are never saved).
+  S.notes.set(id, { id, title: '', body: initialBody, pinned: false, createdAt: now, updatedAt: now, unsaved: true });
+  search?.clear();
+  openNote(id, 'edit');
 }
 
-async function deleteCurrent() {
+function queueDelete(id) {
+  const uid = S.user.uid;
+  const step = S.saveChain.then(() => ({ write: deleteDoc(doc(db, 'users', uid, 'notes', id)) }));
+  S.saveChain = step.then(() => {}, () => {});
+  step.then(({ write }) => write).catch((err) => {
+    console.error(err);
+    toast('Could not delete the note on the server.', 'error');
+  });
+}
+
+/** Delete immediately; Undo re-creates it (we still hold the plaintext in memory). */
+function removeNote(id, { message = 'Note deleted.', restore = null } = {}) {
+  const n = S.notes.get(id);
+  if (!n) return;
+  const snapshot = { ...n, ...(restore || {}), unsaved: false };
+  S.notes.delete(id);
+  queueDelete(id);
+  renderList();
+  const epoch = S.epoch;
+  toast(message, 'info', 8000, {
+    label: 'Undo',
+    fn: () => {
+      if (!S.key || epoch !== S.epoch || isEmptyNote(snapshot)) return;
+      S.notes.set(id, snapshot);
+      queueWrite(id, payloadOf(snapshot), true).catch((err) => {
+        console.error(err);
+        toast('Could not restore the note.', 'error');
+      });
+      renderList();
+      search?.notesChanged();
+    },
+  });
+}
+
+function deleteCurrent() {
   const id = S.currentId;
   const n = S.notes.get(id);
   if (!n) return;
-  const ok = await confirmDialog({
-    title: 'Delete this note?',
-    body: `“${displayTitle(n)}” will be permanently deleted from all your devices. This cannot be undone.`,
-    confirmText: 'Delete',
-    danger: true,
-  });
-  if (!ok || S.currentId !== id) return;
   clearTimeout(S.saveTimer);
   S.dirty = false;
-  closeEditor(true);
-  S.notes.delete(id);
-  renderList();
-  // Wait for any queued write of this note to be issued first, so the delete lands last.
-  await S.saveChain;
-  try {
-    await deleteDoc(noteRef(id));
-    toast('Note deleted.');
-  } catch (err) {
-    console.error(err);
-    toast('Could not delete the note on the server.', 'error');
-  }
+  S.currentId = null;
+  $('#dlg-note').close();
+  resetEditor();
+  if (n.unsaved) { S.notes.delete(id); renderList(); return; }
+  removeNote(id);
 }
 
 // ---------- markdown toolbar ----------
 function insertText(ta, text) {
   ta.focus();
-  // execCommand keeps the browser's undo stack intact.
-  const ok = document.execCommand && document.execCommand('insertText', false, text);
+  if (!text && ta.selectionStart === ta.selectionEnd) return;
+  // execCommand keeps the browser's undo stack intact. An empty insertText is
+  // unreliable in Chrome (it can move the caret to the start), so delete instead.
+  const ok = document.execCommand && (text
+    ? document.execCommand('insertText', false, text)
+    : document.execCommand('delete', false));
   if (!ok) {
     ta.setRangeText(text, ta.selectionStart, ta.selectionEnd, 'end');
     ta.dispatchEvent(new Event('input', { bubbles: true }));
@@ -926,7 +1121,7 @@ function prefixLines(prefix, numbered = false) {
 }
 
 function applyMd(kind) {
-  if (prefs.view === 'preview') return;
+  if (S.mode !== 'edit') return;
   const ta = $('#note-body');
   switch (kind) {
     case 'bold': return wrap('**');
@@ -969,10 +1164,9 @@ function handleListEnter(e) {
   if (!m) return;
   e.preventDefault();
   if (!m[4].trim()) {
-    // empty item: end the list
+    // Enter on an empty item ends the list: remove the marker, keep the (now empty) line
     ta.setSelectionRange(lineStart, pos);
     insertText(ta, '');
-    insertText(ta, '\n');
     return;
   }
   let marker = m[2];
@@ -997,8 +1191,6 @@ async function confirmPlaintext() {
 }
 
 async function doExport(kind) {
-  $('#export-menu').hidden = true;
-  $('#btn-export').setAttribute('aria-expanded', 'false');
   saveNow();
   const notes = sortedNotes().filter((n) => !n.broken);
 
@@ -1095,12 +1287,51 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) chec
 
 // ---------- app wiring ----------
 function wireApp() {
-  $('#btn-new').addEventListener('click', newNote);
-  $('#btn-new-empty').addEventListener('click', newNote);
+  const dlg = $('#dlg-note');
+
+  // top bar & composer
   $('#btn-lock').addEventListener('click', () => lock());
-  $('#btn-back').addEventListener('click', () => { closeEditor(false); renderList(); });
+  $('#btn-layout').addEventListener('click', () => setLayout(prefs.layout === 'list' ? 'grid' : 'list'));
+  $('#btn-compose').addEventListener('click', () => newNote());
+  $('#btn-compose-list').addEventListener('click', () => newNote('- [ ] '));
+
+  // cards: single click = view, double click = edit
+  for (const grid of [$('#grid-pinned'), $('#grid-others')]) {
+    grid.addEventListener('click', (e) => {
+      const card = e.target.closest('.card-note');
+      if (!card) return;
+      clearTimeout(clickTimer);
+      if (e.detail >= 2) { openNote(card.dataset.id, 'edit'); return; }
+      clickTimer = setTimeout(() => openNote(card.dataset.id, 'view'), 220);
+    });
+    grid.addEventListener('keydown', (e) => {
+      const card = e.target.closest('.card-note');
+      if (!card) return;
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openNote(card.dataset.id, e.shiftKey ? 'edit' : 'view'); }
+    });
+  }
+  // re-flow the masonry when the column count changes
+  let lastCols = 0;
+  new ResizeObserver(() => {
+    const cols = columnCount($('#grid-others'));
+    if (cols !== lastCols) { lastCols = cols; if (S.key) renderList(); }
+  }).observe($('#home'));
+
+  // note dialog
+  $('#btn-close').addEventListener('click', closeNote);
   $('#btn-delete').addEventListener('click', deleteCurrent);
-  $('#search').addEventListener('input', scheduleList);
+  $('#btn-export-note').addEventListener('click', () => doExport('note-md'));
+  $('#btn-mode').addEventListener('click', () => {
+    setMode(S.mode === 'edit' ? 'view' : 'edit');
+    if (S.mode === 'edit') $('#note-body').focus();
+  });
+  dlg.addEventListener('cancel', (e) => { e.preventDefault(); closeNote(); }); // Esc
+  dlg.addEventListener('close', () => { if (S.currentId) closeNote(); });     // closed any other way
+  dlg.addEventListener('click', (e) => { if (e.target === dlg) closeNote(); }); // backdrop
+  $('#preview').addEventListener('dblclick', (e) => {
+    if (e.target.closest('a, button, input, .secret')) return;
+    editAtPoint(e);
+  });
 
   $('#btn-pin').addEventListener('click', () => {
     const n = S.notes.get(S.currentId);
@@ -1112,7 +1343,7 @@ function wireApp() {
     pin.title = n.pinned ? 'Unpin' : 'Pin';
     S.dirty = true;
     saveNow();
-    renderList();
+    scheduleList();
   });
 
   $('#note-title').addEventListener('input', (e) => {
@@ -1122,7 +1353,11 @@ function wireApp() {
     markDirty();
   });
   $('#note-title').addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') { e.preventDefault(); $('#note-body').focus(); }
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      if (S.mode !== 'edit') setMode('edit');
+      $('#note-body').focus();
+    }
   });
 
   const body = $('#note-body');
@@ -1130,8 +1365,13 @@ function wireApp() {
     const n = S.notes.get(S.currentId);
     if (!n) return;
     n.body = body.value;
+    syncMirror();
     markDirty();
-    schedulePreview();
+    search?.bodyEdited(); // keep editor highlights aligned while typing
+    keepCaretVisible();
+  });
+  body.addEventListener('keyup', (e) => {
+    if (/^(Arrow|Page|Home|End|Enter)/.test(e.key)) keepCaretVisible();
   });
   body.addEventListener('keydown', (e) => {
     const mod = e.ctrlKey || e.metaKey;
@@ -1156,49 +1396,44 @@ function wireApp() {
     b.addEventListener('mousedown', (e) => e.preventDefault()); // keep textarea selection
     b.addEventListener('click', () => applyMd(b.dataset.md));
   }
-  for (const b of $$('.seg [data-view]')) b.addEventListener('click', () => setView(b.dataset.view));
-
-  // export menu
-  const exportBtn = $('#btn-export');
-  const menu = $('#export-menu');
-  exportBtn.addEventListener('click', (e) => {
-    e.stopPropagation();
-    menu.hidden = !menu.hidden;
-    exportBtn.setAttribute('aria-expanded', String(!menu.hidden));
-    if (!menu.hidden) menu.querySelector('button').focus();
-  });
-  for (const b of $$('[data-export]', menu)) b.addEventListener('click', () => doExport(b.dataset.export));
-  document.addEventListener('click', (e) => {
-    if (!menu.hidden && !menu.contains(e.target)) { menu.hidden = true; exportBtn.setAttribute('aria-expanded', 'false'); }
-  });
 
   // global shortcuts
   document.addEventListener('keydown', (e) => {
     if (!S.key) return;
     const mod = e.ctrlKey || e.metaKey;
-    const k = e.key.toLowerCase();
-    if (e.key === 'Escape' && !menu.hidden) { menu.hidden = true; exportBtn.focus(); return; }
-    if (e.altKey && !mod && !e.shiftKey && e.code === 'KeyL') { e.preventDefault(); lock(); return; }
-    if (mod && !e.shiftKey && !e.altKey && e.code === 'KeyS') { e.preventDefault(); saveNow(); return; }
-    if (e.altKey && !mod && !e.shiftKey && e.code === 'KeyP' && S.currentId) {
+    const alt = e.altKey && !mod && !e.shiftKey;
+
+    // Esc on the home page locks (Esc inside the note dialog closes it — see 'cancel').
+    if (e.key === 'Escape' && !e.defaultPrevented && !mod && !e.altKey) {
+      if ($$('dialog[open]').length) return;
+      const a = document.activeElement;
+      if (a && a.id === 'search') { a.blur(); return; } // first Esc leaves the search box
       e.preventDefault();
-      const order = matchMedia('(max-width: 900px)').matches ? ['edit', 'preview'] : VIEWS;
-      setView(order[(order.indexOf(prefs.view) + 1) % order.length]);
+      lock();
       return;
     }
-    if (e.altKey && !mod && !e.shiftKey && e.code === 'KeyN') { e.preventDefault(); newNote(); }
+    if (alt && e.code === 'KeyL') { e.preventDefault(); lock(); return; }
+    if (mod && !e.shiftKey && !e.altKey && e.code === 'KeyS') { e.preventDefault(); saveNow(); return; }
+    if (alt && e.code === 'KeyP' && S.currentId) {
+      e.preventDefault();
+      setMode(S.mode === 'edit' ? 'view' : 'edit');
+      if (S.mode === 'edit') $('#note-body').focus();
+      return;
+    }
+    if (alt && e.code === 'KeyN') { e.preventDefault(); if (!$$('dialog[open]:not(#dlg-note)').length) newNote(); return; }
+    if (alt && e.code === 'KeyS' && dlg.open) closeNote(); // leave the note to search
+    // Search: Alt+S focus, Alt+I case, Alt+W word, Alt+R regex, Alt+V secret scope,
+    // Alt+C copy matches, Alt+↓/↑ next/previous match in the open note
+    if (alt && search?.shortcut(e.code)) e.preventDefault();
   });
 
   window.addEventListener('online', () => { if (S.pending) setStatus('saving'); });
   window.addEventListener('offline', () => { if (S.pending || S.dirty) setStatus('saving'); });
 
-  // refresh relative times
-  setInterval(() => { if (S.key) { renderListTimesOnly(); updateMeta(); } }, 60_000);
-}
+  setLayout(prefs.layout);
 
-function renderListTimesOnly() {
-  if (document.activeElement?.closest?.('#note-list')) return;
-  scheduleList();
+  // refresh relative times
+  setInterval(() => { if (S.key) { if (!dlg.open) scheduleList(); updateMeta(); } }, 60_000);
 }
 
 // ---------- import (OnePlus Notes export) ----------
@@ -1342,6 +1577,10 @@ function wireSettings() {
   });
   $('#settings-close').addEventListener('click', () => dlg.close());
   dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); });
+
+  for (const b of $$('#dlg-settings [data-export]')) {
+    b.addEventListener('click', () => { dlg.close(); doExport(b.dataset.export); });
+  }
 
   $('#set-autolock').addEventListener('change', (e) => {
     prefs.autolock = Math.max(1, Math.min(30, parseInt(e.target.value, 10) || 5));

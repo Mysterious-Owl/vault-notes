@@ -156,96 +156,120 @@
     </div>
   </section>
 
-  <!-- App -->
+  <!-- App: home page -->
   <section id="screen-app" class="screen app" hidden>
-    <aside class="sidebar">
-      <header class="side-head">
-        <div class="brand small"><span class="logo" data-icon="shield"></span><strong>Vault Notes</strong></div>
-        <div class="row">
-          <button class="icon-btn" type="button" id="btn-settings" title="Settings" aria-label="Settings" data-icon="settings"></button>
-          <button class="icon-btn" type="button" id="btn-lock" title="Lock (Alt+L)" aria-label="Lock vault" data-icon="lock"></button>
+    <header class="topbar">
+      <div class="brand small"><span class="logo" data-icon="shield"></span><strong class="brand-name">Vault Notes</strong></div>
+      <div class="topbar-search">
+        <div class="search" id="search-box">
+          <span class="search-icon" data-icon="search"></span>
+          <input id="search" type="text" role="searchbox" placeholder="Search" title="Search notes (Alt+S)" autocomplete="off" spellcheck="false" autocapitalize="off" aria-label="Search notes" aria-describedby="search-status">
+          <div class="search-opts" role="group" aria-label="Search options">
+            <button type="button" class="opt" id="opt-case" title="Match case (Alt+I)" aria-label="Match case" aria-pressed="false">Aa</button>
+            <button type="button" class="opt" id="opt-word" title="Whole word (Alt+W)" aria-label="Whole word" aria-pressed="false"><span class="ww">ab</span></button>
+            <button type="button" class="opt" id="opt-regex" title="Regular expression (Alt+R)" aria-label="Regular expression" aria-pressed="false">.*</button>
+          </div>
         </div>
-      </header>
-      <div class="side-actions">
-        <label class="search" data-icon="search">
-          <input id="search" type="search" placeholder="Search notes" autocomplete="off" spellcheck="false" aria-label="Search notes">
-        </label>
-        <button class="btn primary" type="button" id="btn-new" title="New note (Alt+N)" data-icon="plus">New</button>
       </div>
-      <ul id="note-list" class="note-list" role="listbox" aria-label="Notes"></ul>
-      <footer class="side-foot"><span data-icon="shield"></span><span id="note-count">0 notes</span><span class="dot">·</span>AES-256-GCM</footer>
-    </aside>
+      <div class="row top-actions">
+        <button class="icon-btn" type="button" id="btn-layout" title="Switch layout" aria-label="Switch layout"></button>
+        <button class="icon-btn" type="button" id="btn-settings" title="Settings" aria-label="Settings" data-icon="settings"></button>
+        <button class="icon-btn" type="button" id="btn-lock" title="Lock (Esc or Alt+L)" aria-label="Lock vault" data-icon="lock"></button>
+      </div>
+    </header>
 
-    <main class="main">
-      <div id="empty-state" class="empty">
+    <main class="home" id="home">
+      <div class="search-meta" id="search-meta" hidden>
+        <button type="button" class="scope-btn" id="opt-scope" aria-label="Which text to search"></button>
+        <span id="search-status" class="search-status" role="status"></span>
+        <button type="button" class="icon-btn sm" id="btn-copy-matches" title="Copy all matches (Alt+C) — clipboard clears in 30s" aria-label="Copy all matches" data-icon="copy"></button>
+      </div>
+
+      <div class="composer" id="composer">
+        <button type="button" class="composer-input" id="btn-compose" title="New note (Alt+N)">Take a note…</button>
+        <button type="button" class="icon-btn" id="btn-compose-list" title="New checklist" aria-label="New checklist" data-icon="task"></button>
+      </div>
+
+      <section id="sec-pinned" class="home-sec" hidden>
+        <h2 class="sec-label">Pinned</h2>
+        <div class="masonry" id="grid-pinned"></div>
+      </section>
+      <section class="home-sec">
+        <h2 class="sec-label" id="lbl-others" hidden>Others</h2>
+        <div class="masonry" id="grid-others"></div>
+      </section>
+
+      <div class="home-empty" id="home-empty" hidden>
         <div class="hero-icon" data-icon="note"></div>
-        <h2>Your encrypted notes</h2>
-        <p class="muted">Select a note or create a new one.</p>
-        <button class="btn primary" type="button" id="btn-new-empty" data-icon="plus">New note</button>
+        <p id="home-empty-text">Notes you add appear here</p>
         <dl class="shortcuts">
+          <div><dt>Click / double-click</dt><dd>View / edit a note</dd></div>
           <div><dt><kbd>Alt</kbd>+<kbd>N</kbd></dt><dd>New note</dd></div>
-          <div><dt><kbd>Alt</kbd>+<kbd>P</kbd></dt><dd>Cycle edit / split / preview</dd></div>
-          <div><dt><kbd>Alt</kbd>+<kbd>L</kbd></dt><dd>Lock vault</dd></div>
+          <div><dt><kbd>Alt</kbd>+<kbd>S</kbd></dt><dd>Search (<kbd>Alt</kbd>+<kbd>R</kbd> regex)</dd></div>
+          <div><dt><kbd>Esc</kbd></dt><dd>Close note · on home: lock</dd></div>
           <div><dt><code>||1234 5678||</code></dt><dd>Hidden secret</dd></div>
         </dl>
       </div>
 
-      <div id="editor" class="editor" hidden>
-        <header class="editor-head">
-          <button class="icon-btn mobile-only" type="button" id="btn-back" aria-label="Back to notes" data-icon="back"></button>
-          <input id="note-title" class="title-input" placeholder="Untitled" maxlength="200" autocomplete="off" spellcheck="false" aria-label="Note title">
-          <div class="row head-actions">
-            <div class="seg" role="group" aria-label="View mode">
-              <button type="button" data-view="edit" title="Edit" aria-label="Edit" data-icon="pen"></button>
-              <button type="button" data-view="split" class="desktop-only" title="Split" aria-label="Split view" data-icon="split"></button>
-              <button type="button" data-view="preview" title="Preview" aria-label="Preview" data-icon="eye"></button>
-            </div>
-            <button class="icon-btn" type="button" id="btn-pin" title="Pin" aria-label="Pin note" aria-pressed="false" data-icon="pin"></button>
-            <div class="menu-wrap">
-              <button class="icon-btn" type="button" id="btn-export" title="Export" aria-label="Export" aria-haspopup="menu" aria-expanded="false" data-icon="download"></button>
-              <div class="menu" id="export-menu" role="menu" hidden>
-                <button type="button" role="menuitem" data-export="note-md">This note (.md)</button>
-                <button type="button" role="menuitem" data-export="all-md">All notes (.md)</button>
-                <button type="button" role="menuitem" data-export="all-json">All notes (.json)</button>
-                <div class="menu-sep"></div>
-                <button type="button" role="menuitem" data-export="encrypted" data-icon="lock">Encrypted backup</button>
-              </div>
-            </div>
-            <button class="icon-btn danger" type="button" id="btn-delete" title="Delete note" aria-label="Delete note" data-icon="trash"></button>
-          </div>
-        </header>
-
-        <div class="toolbar" id="toolbar" role="toolbar" aria-label="Formatting">
-          <button type="button" data-md="heading" title="Heading" aria-label="Heading" data-icon="heading"></button>
-          <button type="button" data-md="bold" title="Bold (Ctrl+B)" aria-label="Bold" data-icon="bold"></button>
-          <button type="button" data-md="italic" title="Italic (Ctrl+I)" aria-label="Italic" data-icon="italic"></button>
-          <button type="button" data-md="strike" title="Strikethrough" aria-label="Strikethrough" data-icon="strike"></button>
-          <span class="tb-sep"></span>
-          <button type="button" data-md="ul" title="Bullet list" aria-label="Bullet list" data-icon="list"></button>
-          <button type="button" data-md="ol" title="Numbered list" aria-label="Numbered list" data-icon="olist"></button>
-          <button type="button" data-md="task" title="Checklist" aria-label="Checklist" data-icon="task"></button>
-          <button type="button" data-md="quote" title="Quote" aria-label="Quote" data-icon="quote"></button>
-          <span class="tb-sep"></span>
-          <button type="button" data-md="code" title="Code" aria-label="Code" data-icon="code"></button>
-          <button type="button" data-md="link" title="Link (Alt+K)" aria-label="Link" data-icon="link"></button>
-          <button type="button" data-md="hr" title="Divider" aria-label="Divider" data-icon="hr"></button>
-          <span class="tb-sep"></span>
-          <button type="button" data-md="secret" class="tb-secret" title="Hide sensitive value (Alt+H)" aria-label="Hide sensitive value" data-icon="eyeOff">Secret</button>
-        </div>
-
-        <div class="panes" id="panes" data-view="edit">
-          <textarea id="note-body" spellcheck="false" autocomplete="off" autocapitalize="sentences" aria-label="Note content"
-            placeholder="Start writing… Markdown supported.&#10;&#10;Wrap sensitive values in double pipes to hide them: ||4111 1111 1111 1111||"></textarea>
-          <article id="preview" class="preview md" aria-label="Preview"></article>
-        </div>
-
-        <footer class="status">
-          <span id="save-status" class="save-status" data-state="saved"><span class="dot-ind"></span><span class="txt">Encrypted · saved</span></span>
-          <span id="note-meta" class="muted"></span>
-        </footer>
-      </div>
+      <footer class="home-foot"><span data-icon="shield"></span><span id="note-count">0 notes</span><span class="dot">·</span>End-to-end encrypted</footer>
     </main>
   </section>
+
+  <!-- Note dialog: view (rendered) / edit -->
+  <dialog id="dlg-note" class="note-dialog" aria-label="Note">
+    <div class="nd-head">
+      <input id="note-title" class="title-input" placeholder="Title" maxlength="200" autocomplete="off" spellcheck="false" aria-label="Note title">
+      <button class="icon-btn" type="button" id="btn-pin" title="Pin" aria-label="Pin note" aria-pressed="false" data-icon="pin"></button>
+    </div>
+
+    <div class="toolbar" id="toolbar" role="toolbar" aria-label="Formatting">
+      <button type="button" data-md="heading" title="Heading" aria-label="Heading" data-icon="heading"></button>
+      <button type="button" data-md="bold" title="Bold (Ctrl+B)" aria-label="Bold" data-icon="bold"></button>
+      <button type="button" data-md="italic" title="Italic (Ctrl+I)" aria-label="Italic" data-icon="italic"></button>
+      <button type="button" data-md="strike" title="Strikethrough" aria-label="Strikethrough" data-icon="strike"></button>
+      <span class="tb-sep"></span>
+      <button type="button" data-md="ul" title="Bullet list" aria-label="Bullet list" data-icon="list"></button>
+      <button type="button" data-md="ol" title="Numbered list" aria-label="Numbered list" data-icon="olist"></button>
+      <button type="button" data-md="task" title="Checklist" aria-label="Checklist" data-icon="task"></button>
+      <button type="button" data-md="quote" title="Quote" aria-label="Quote" data-icon="quote"></button>
+      <span class="tb-sep"></span>
+      <button type="button" data-md="code" title="Code" aria-label="Code" data-icon="code"></button>
+      <button type="button" data-md="link" title="Link (Alt+K)" aria-label="Link" data-icon="link"></button>
+      <button type="button" data-md="hr" title="Divider" aria-label="Divider" data-icon="hr"></button>
+      <span class="tb-sep"></span>
+      <button type="button" data-md="secret" class="tb-secret" title="Hide sensitive value (Alt+H)" aria-label="Hide sensitive value" data-icon="eyeOff">Secret</button>
+    </div>
+
+    <div class="nd-scroll" id="note-scroll">
+      <div class="panes" id="panes" data-view="preview">
+        <div class="edit-wrap">
+          <div id="note-mirror" class="note-mirror" aria-hidden="true"></div>
+          <textarea id="note-body" spellcheck="false" autocomplete="off" autocapitalize="sentences" aria-label="Note content"
+            placeholder="Take a note… Markdown supported. Hide sensitive values with ||double pipes||"></textarea>
+        </div>
+        <article id="preview" class="preview md" aria-label="Note (double-click to edit)"></article>
+      </div>
+    </div>
+
+    <div class="find-bar" id="find-bar" role="status" hidden>
+      <span id="find-count"></span>
+      <button type="button" class="icon-btn sm" id="find-prev" title="Previous match (Alt+↑)" aria-label="Previous match" data-icon="up"></button>
+      <button type="button" class="icon-btn sm" id="find-next" title="Next match (Alt+↓)" aria-label="Next match" data-icon="down"></button>
+    </div>
+
+    <div class="nd-meta">
+      <span id="save-status" class="save-status" data-state="saved"><span class="dot-ind"></span><span class="txt">Encrypted · saved</span></span>
+      <span id="note-meta" class="muted"></span>
+    </div>
+
+    <footer class="nd-foot">
+      <button class="btn ghost sm" type="button" id="btn-mode" title="Switch view / edit (Alt+P)"></button>
+      <button class="icon-btn" type="button" id="btn-export-note" title="Export this note (.md)" aria-label="Export this note" data-icon="download"></button>
+      <button class="icon-btn danger" type="button" id="btn-delete" title="Delete note" aria-label="Delete note" data-icon="trash"></button>
+      <span class="grow"></span>
+      <button class="btn ghost" type="button" id="btn-close" title="Close (Esc)">Close</button>
+    </footer>
+  </dialog>
 
   <!-- Confirm dialog -->
   <dialog id="dlg-confirm" class="dialog" aria-labelledby="confirm-title">
@@ -296,6 +320,16 @@
         <button class="btn primary" type="submit">Change passphrase</button>
         <p class="form-msg" id="passphrase-msg" role="alert"></p>
       </form>
+    </section>
+
+    <section class="set-section">
+      <h3>Export &amp; backup</h3>
+      <div class="row gap wrap">
+        <button class="btn ghost" type="button" data-export="encrypted" data-icon="lock">Encrypted backup</button>
+        <button class="btn ghost" type="button" data-export="all-md">All notes (.md)</button>
+        <button class="btn ghost" type="button" data-export="all-json">All notes (.json)</button>
+      </div>
+      <p class="muted small-text">The encrypted backup is useless without your passphrase. The .md and .json exports are <strong>plain text</strong>.</p>
     </section>
 
     <section class="set-section">

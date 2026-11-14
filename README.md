@@ -58,19 +58,41 @@ Open `https://<project-id>.web.app`.
 
 ## Using it
 
+The home page shows all notes as cards (Pinned first, then Others). Toggle grid / list in the top bar.
+
 | Action | How |
 |---|---|
-| New note | **New** button or <kbd>Alt</kbd>+<kbd>N</kbd> |
+| New note | Click **Take a note…** (or the checklist icon for a new checklist), or <kbd>Alt</kbd>+<kbd>N</kbd>. Empty notes are never saved |
+| View a note | **Single-click** a card (or <kbd>Enter</kbd>). Markdown is rendered and checkboxes can be ticked |
+| Edit a note | **Double-click** a card (or <kbd>Shift</kbd>+<kbd>Enter</kbd>), double-click inside a viewed note, or **Edit** / <kbd>Alt</kbd>+<kbd>P</kbd> |
+| Close a note | <kbd>Esc</kbd>, **Close**, or click outside. A note you emptied is deleted (with **Undo**) |
+| Delete | Trash icon in the note. Instant, with **Undo** |
+| Lock | <kbd>Esc</kbd> on the home page, the lock icon, or <kbd>Alt</kbd>+<kbd>L</kbd> |
 | Hide a sensitive value | `||4111 1111 1111 1111||` or select text → **Secret** (<kbd>Alt</kbd>+<kbd>H</kbd>) |
 | Reveal / copy a secret | Click it to reveal. Use the copy icon to copy (the clipboard clears after 30 s) |
-| Edit / Split / Preview | Toolbar toggle or <kbd>Alt</kbd>+<kbd>P</kbd> |
 | Bold / italic / link | <kbd>Ctrl</kbd>+<kbd>B</kbd> / <kbd>Ctrl</kbd>+<kbd>I</kbd> / <kbd>Alt</kbd>+<kbd>K</kbd> |
-| Checklists | `- [ ] item`. Click checkboxes in preview to tick them |
-| Lock now | Lock icon or <kbd>Alt</kbd>+<kbd>L</kbd> |
 | Auto-lock | Settings → 1 to 30 minutes of inactivity (default 5) |
-| Export | Download icon → this note `.md`, all `.md`, all `.json`, or **Encrypted backup** |
-| Import old notes | Settings → **Import** → choose the OnePlus Notes CSV/TSV export → review → Import (one-time; re-running skips already-imported notes) |
+| Export | Download icon in a note (that note as `.md`), or Settings → **Export & backup** (all `.md`, all `.json`, **Encrypted backup**) |
+| Import old notes | Settings → **Import** → choose the OnePlus Notes CSV/TSV export → review → Import (re-running skips already-imported notes) |
 | Change passphrase | Settings (needs your account password and the current passphrase) |
+
+### Search
+
+Type in the search bar (<kbd>Alt</kbd>+<kbd>S</kbd>). Cards are filtered as you type, with matches highlighted.
+
+| Control | What it does |
+|---|---|
+| **Aa** (<kbd>Alt</kbd>+<kbd>I</kbd>) | Match case |
+| **ab** (<kbd>Alt</kbd>+<kbd>W</kbd>) | Whole word |
+| **.\*** (<kbd>Alt</kbd>+<kbd>R</kbd>) | Regular expression (JavaScript syntax, `g`+`m` flags: `^`/`$` match per line). The box turns red on an invalid pattern |
+| Scope pill (<kbd>Alt</kbd>+<kbd>V</kbd>) | **All text** → **Skip secrets** → **Secrets only** (`||…||` values) |
+| Copy icon (<kbd>Alt</kbd>+<kbd>C</kbd>) | Copy every match, one per line (clipboard clears after 30 s) |
+| <kbd>Enter</kbd> / <kbd>Shift</kbd>+<kbd>Enter</kbd> | Open the next / previous matching note |
+| <kbd>Alt</kbd>+<kbd>↓</kbd> / <kbd>Alt</kbd>+<kbd>↑</kbd> | Next / previous match inside the open note (also the arrows in its find bar). Matches in secrets are revealed when you jump to them |
+| <kbd>Esc</kbd> | Clear the search, then leave the box |
+
+Search runs in a background worker that is stopped after 1.5 s, so a runaway pattern such as
+`(a+)+$` can't freeze the app. Search terms are never stored.
 
 Markdown supported: headings, **bold**, *italic*, ~~strike~~, `inline code`, fenced code blocks,
 bullet/numbered/task lists (nested), quotes, links, horizontal rules. Images are intentionally

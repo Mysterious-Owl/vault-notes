@@ -1,0 +1,531 @@
+// Search: plain text / whole word / regex, case toggle, secret scope, highlights,
+// match navigation and copy-all-matches. Inspired by Advanced Regex Search.
+//
+// - Matching across all notes runs in a Web Worker that is terminated after
+//   TIMEOUT_MS, so a pathological regex can never freeze the app.
+// - Highlights use the CSS Custom Highlight API: the DOM is never modified.
+//   In the editor, a mirror layer behind the transparent textarea carries the
+//   highlights; in the preview, ranges are mapped onto the rendered text.
+// - Nothing about searches is stored (no history): search terms can reveal
+//   what you keep in your vault. Only the toggle settings are remembered.
+
+import workerUrl from './search.worker.js?worker&url';
+import { SCOPES, buildRegex, findHits, secretSpans } from './searchcore.js';
+import { $, h, toast } from './util.js';
+import { icon } from './icons.js';
+
+const TIMEOUT_MS = 1500;
+const SCOPE_INFO = {
+  all: { label: 'All text', icon: 'eye', title: 'Searching all text, including ||secrets||. Click to skip secrets (Alt+V)' },
+  outside: { label: 'Skip secrets', icon: 'eyeOff', title: 'Searching outside ||secrets|| only. Click to search secrets only (Alt+V)' },
+  secrets: { label: 'Secrets only', icon: 'key', title: 'Searching inside ||secrets|| only. Click to search all text (Alt+V)' },
+};
+const BLOCKS = 'p,li,h1,h2,h3,h4,h5,h6,blockquote,pre,td,th';
+
+// ---------- worker (with hard timeout) ----------
+let worker = null;
+let seq = 0;
+let inflight = null;
+let ttPolicy = null;
+
+function workerScriptUrl() {
+  const url = new URL(workerUrl, location.href).href;
+  // CSP requires Trusted Types for script URLs; allow exactly this one.
+  if (window.trustedTypes?.createPolicy) {
+    ttPolicy ||= window.trustedTypes.createPolicy('vn-search-worker', {
+      createScriptURL: (u) => {
+        if (u !== url) throw new TypeError('Blocked unexpected worker URL');
+        return u;
+      },
+    });
+    return ttPolicy.createScriptURL(url);
+  }
+  return url;
+}
+
+function killWorker() {
+  worker?.terminate();
+  worker = null;
+}
+
+function cancelInflight() {
+  if (!inflight) return;
+  clearTimeout(inflight.timer);
+  killWorker(); // the only way to stop a running regex
+  inflight.reject(Object.assign(new Error('cancelled'), { code: 'cancelled' }));
+  inflight = null;
+}
+
+function runInWorker(payload) {
+  cancelInflight();
+  return new Promise((resolve, reject) => {
+    if (!worker) worker = new Worker(workerScriptUrl(), { type: 'module', name: 'vault-notes-search' });
+    const my = ++seq;
+    const timer = setTimeout(() => {
+      inflight = null;
+      killWorker();
+      reject(Object.assign(new Error('slow'), { code: 'slow' }));
+    }, TIMEOUT_MS);
+    inflight = { timer, reject };
+    worker.onmessage = (e) => {
+      if (e.data.seq !== my) return;
+      clearTimeout(timer);
+      inflight = null;
+      if (e.data.error) reject(Object.assign(new Error(e.data.error), { code: 'invalid' }));
+      else resolve(e.data);
+    };
+    worker.onerror = (e) => {
+      e.preventDefault?.();
+      clearTimeout(timer);
+      inflight = null;
+      killWorker();
+      reject(Object.assign(new Error('Search failed'), { code: 'failed' }));
+    };
+    worker.postMessage({ seq: my, ...payload });
+  });
+}
+
+// ---------- highlights ----------
+const HL_OK = typeof Highlight === 'function' && typeof CSS !== 'undefined' && !!CSS.highlights;
+const hl = {};
+if (HL_OK) {
+  for (const name of ['vn-match', 'vn-current', 'vn-ed-match', 'vn-ed-current']) {
+    hl[name] = new Highlight();
+    if (name.endsWith('current')) hl[name].priority = 10;
+    CSS.highlights.set(name, hl[name]);
+  }
+}
+const clearHighlights = () => { for (const k in hl) hl[k].clear(); };
+
+/** Flatten the rendered preview into text + segments mapping offsets back to text nodes. */
+function collectPreview(root) {
+  const segs = [];
+  let text = '';
+  let lastBlock = null;
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, {
+    acceptNode(n) {
+      if (n.nodeType === Node.TEXT_NODE) return NodeFilter.FILTER_ACCEPT;
+      if (n.tagName === 'BUTTON' || n.namespaceURI === 'http://www.w3.org/2000/svg' || n.classList.contains('code-lang')) {
+        return NodeFilter.FILTER_REJECT;
+      }
+      return n.tagName === 'BR' ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP;
+    },
+  });
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+    if (n.nodeType === Node.ELEMENT_NODE) { text += '\n'; continue; } // <br>
+    const block = n.parentElement.closest(BLOCKS);
+    if (block !== lastBlock && text && !text.endsWith('\n')) text += '\n';
+    lastBlock = block;
+    const value = n.nodeValue;
+    if (!value) continue;
+    segs.push({ node: n, start: text.length, end: text.length + value.length, secretEl: n.parentElement.closest('.secret') });
+    text += value;
+  }
+  return { text, segs };
+}
+
+function firstSegEndingAfter(segs, off) {
+  let lo = 0, hi = segs.length;
+  while (lo < hi) { const mid = (lo + hi) >> 1; if (segs[mid].end > off) hi = mid; else lo = mid + 1; }
+  return lo;
+}
+function lastSegStartingBefore(segs, off) {
+  let lo = 0, hi = segs.length;
+  while (lo < hi) { const mid = (lo + hi) >> 1; if (segs[mid].start < off) lo = mid + 1; else hi = mid; }
+  return lo - 1;
+}
+function rangeFor(segs, start, end) {
+  const i = firstSegEndingAfter(segs, start);
+  const j = lastSegStartingBefore(segs, end);
+  if (i >= segs.length || j < i) return null;
+  const range = new Range();
+  range.setStart(segs[i].node, Math.max(0, start - segs[i].start));
+  range.setEnd(segs[j].node, Math.min(end - segs[j].start, segs[j].node.length));
+  return range;
+}
+
+/** Runs of preview text to search for a scope (mirrors searchcore.segmentsFor). */
+function previewRuns(segs, scope) {
+  if (!segs.length) return [];
+  if (scope === 'all') return [{ start: segs[0].start, end: segs[segs.length - 1].end, secretEl: null }];
+  const runs = [];
+  segs.forEach((s, i) => {
+    const want = scope === 'secrets' ? !!s.secretEl : !s.secretEl;
+    if (!want) return;
+    const last = runs[runs.length - 1];
+    // consecutive segments of the same kind (same secret element) form one run
+    if (last && last.secretEl === s.secretEl && last.lastIdx === i - 1) {
+      last.end = s.end;
+      last.lastIdx = i;
+    } else {
+      runs.push({ start: s.start, end: s.end, secretEl: s.secretEl, lastIdx: i });
+    }
+  });
+  return runs;
+}
+
+// ---------- snippet / title rendering with <mark> (DOM built safely) ----------
+const clean = (s) => s.replace(/\s+/g, ' ');
+
+function markedNodes(text, hits, start, end) {
+  const spans = secretSpans(text).map(([a, b]) => [a - 2, b + 2]);
+  const nodes = [];
+  let pos = start;
+  const pushText = (s, e) => {
+    let p = s;
+    for (const [hs, he] of hits) {
+      if (he <= p || hs >= e) continue;
+      const a = Math.max(hs, p);
+      const b = Math.min(he, e);
+      if (a > p) nodes.push(clean(text.slice(p, a)));
+      nodes.push(h('mark', null, clean(text.slice(a, b))));
+      p = b;
+    }
+    if (p < e) nodes.push(clean(text.slice(p, e)));
+  };
+  for (const [a, b] of spans) {
+    if (b <= start || a >= end) continue;
+    if (a > pos) pushText(pos, a);
+    const hit = hits.some(([hs, he]) => hs < b && he > a);
+    nodes.push(h('span', { class: `ni-secret${hit ? ' hit' : ''}`, title: hit ? 'Match inside a hidden value' : null }, '••••'));
+    pos = Math.max(pos, b);
+  }
+  if (pos < end) pushText(pos, end);
+  return nodes;
+}
+
+function snippetAround(text, hits) {
+  const [s, e] = hits[0];
+  let start = Math.max(0, s - 40);
+  let end = Math.min(text.length, e + 120);
+  for (const [a0, b0] of secretSpans(text)) {
+    const a = a0 - 2, b = b0 + 2;
+    if (start > a && start < b) start = a;
+    if (end > a && end < b) end = b;
+  }
+  // don't start mid-word
+  if (start > 0) {
+    const ws = text.slice(start, s).search(/\s/);
+    if (ws >= 0 && start + ws < s) start += ws + 1;
+  }
+  return [start > 0 ? '…' : null, ...markedNodes(text, hits, start, end), end < text.length ? '…' : null];
+}
+
+// ---------- controller ----------
+export function createSearch(hooks) {
+  const input = $('#search');
+  const box = $('#search-box');
+  const meta = $('#search-meta');
+  const status = $('#search-status');
+  const scopeBtn = $('#opt-scope');
+  const optBtns = { caseSensitive: $('#opt-case'), wholeWord: $('#opt-word'), regex: $('#opt-regex') };
+  const findBar = $('#find-bar');
+  const findCount = $('#find-count');
+  const mirror = $('#note-mirror');
+  const preview = $('#preview');
+  const scroller = $('#note-scroll'); // the note dialog's scroll container (editor auto-grows)
+
+  const opts = { regex: false, caseSensitive: false, wholeWord: false, scope: 'all', ...(hooks.prefs.search || {}) };
+  if (!SCOPES.includes(opts.scope)) opts.scope = 'all';
+
+  const st = {
+    query: '',
+    error: null,
+    slow: false,
+    results: null, // Map id -> {t, b}
+    total: 0,
+    truncated: false,
+    re: null,
+    nav: { items: [], index: 0 },
+    revealed: null,
+  };
+  let runTimer = null;
+
+  function persist() {
+    hooks.prefs.search = { ...opts };
+    hooks.savePrefs();
+  }
+
+  function renderOpts() {
+    for (const [k, b] of Object.entries(optBtns)) {
+      b.classList.toggle('on', !!opts[k]);
+      b.setAttribute('aria-pressed', String(!!opts[k]));
+    }
+    const info = SCOPE_INFO[opts.scope];
+    scopeBtn.replaceChildren(icon(info.icon), h('span', null, info.label));
+    scopeBtn.title = info.title;
+    scopeBtn.classList.toggle('on', opts.scope !== 'all');
+  }
+
+  function renderStatus() {
+    const active = !!st.query;
+    meta.hidden = !active;
+    box.classList.toggle('invalid', !!st.error);
+    input.setAttribute('aria-invalid', String(!!st.error));
+    status.classList.toggle('err', !!(st.error || st.slow));
+    if (!active) { status.textContent = ''; return; }
+    if (st.error) status.textContent = `Invalid regex: ${st.error.replace(/^Invalid regular expression: /, '')}`;
+    else if (st.slow) status.textContent = 'Too slow — stopped after 1.5 s. Simplify the pattern.';
+    else if (!st.results) status.textContent = 'Searching…';
+    else if (!st.results.size) status.textContent = 'No matches';
+    else {
+      const n = st.results.size;
+      status.textContent = `${n} note${n === 1 ? '' : 's'} · ${st.total}${st.truncated ? '+' : ''} match${st.total === 1 ? '' : 'es'}`;
+    }
+  }
+
+  function updateFindBar() {
+    const n = st.nav.items.length;
+    findBar.hidden = !st.query || !st.re || !hooks.current();
+    findCount.textContent = n ? `${st.nav.index + 1} of ${n}` : 'No matches in this note';
+    findBar.classList.toggle('none', !n);
+  }
+
+  async function run() {
+    clearTimeout(runTimer);
+    st.query = input.value;
+    if (!st.query) {
+      cancelInflight();
+      Object.assign(st, { error: null, slow: false, results: null, total: 0, truncated: false, re: null });
+      renderStatus();
+      hooks.onResults();
+      refreshNote({ keep: false, scroll: false });
+      return;
+    }
+    let built;
+    try {
+      built = buildRegex(st.query, opts);
+    } catch (e) {
+      cancelInflight();
+      Object.assign(st, { error: e.message, slow: false, results: null, re: null });
+      renderStatus();
+      hooks.onResults();
+      refreshNote({ keep: false, scroll: false });
+      return;
+    }
+    st.error = null;
+    renderStatus();
+    const notes = hooks.notes().filter((n) => !n.broken).map((n) => ({ id: n.id, title: n.title, body: n.body }));
+    try {
+      const res = await runInWorker({ source: built.source, flags: built.flags, scope: opts.scope, notes });
+      if (st.query !== input.value) return; // superseded
+      st.results = new Map(res.results.map((r) => [r.id, r]));
+      st.total = res.total;
+      st.truncated = res.truncated;
+      st.slow = false;
+      st.re = new RegExp(built.source, built.flags);
+    } catch (e) {
+      if (e.code === 'cancelled') return;
+      st.results = new Map();
+      st.re = null;
+      st.total = 0;
+      st.slow = e.code === 'slow';
+      if (e.code === 'invalid') st.error = e.message;
+      else if (!st.slow) toast('Search failed.', 'error');
+    }
+    renderStatus();
+    hooks.onResults();
+    refreshNote({ keep: true, scroll: false });
+  }
+
+  function schedule(delay = 120) {
+    clearTimeout(runTimer);
+    runTimer = setTimeout(run, delay);
+  }
+
+  // ----- highlights in the open note -----
+  function unreveal() {
+    st.revealed?.classList.remove('revealed');
+    st.revealed = null;
+  }
+
+  function refreshNote({ keep = true, scroll = false } = {}) {
+    const prevIndex = st.nav.index;
+    clearHighlights();
+    unreveal();
+    st.nav = { items: [], index: 0 };
+    const n = hooks.current();
+    const view = hooks.view();
+    if (!n || !st.re || !st.query) {
+      updateFindBar();
+      return;
+    }
+    // editor mirror (edit view); the app keeps its text in sync with the textarea
+    if (view !== 'preview') {
+      if (mirror.textContent !== `${n.body}\n`) mirror.textContent = `${n.body}\n`;
+      const node = mirror.firstChild;
+      const hits = findHits(st.re, n.body, opts.scope);
+      const ranges = hits.map(([s, e]) => {
+        const r = new Range();
+        r.setStart(node, s);
+        r.setEnd(node, e);
+        return r;
+      });
+      if (HL_OK) for (const r of ranges) hl['vn-ed-match'].add(r);
+      if (view === 'edit') st.nav.items = ranges.map((range) => ({ range, kind: 'editor' }));
+    }
+    // rendered preview (split & preview views)
+    if (view !== 'edit') {
+      const { text, segs } = collectPreview(preview);
+      const items = [];
+      for (const run of previewRuns(segs, opts.scope)) {
+        const sub = text.slice(run.start, run.end);
+        st.re.lastIndex = 0;
+        let m;
+        while ((m = st.re.exec(sub)) !== null) {
+          if (!m[0].length) { st.re.lastIndex++; continue; }
+          const range = rangeFor(segs, run.start + m.index, run.start + m.index + m[0].length);
+          if (range) {
+            const secretEl = range.startContainer.parentElement?.closest('.secret') || null;
+            items.push({ range, kind: 'preview', secretEl });
+          }
+          if (items.length >= 5000) break;
+        }
+      }
+      if (HL_OK) for (const it of items) hl['vn-match'].add(it.range);
+      st.nav.items = items;
+    }
+    const len = st.nav.items.length;
+    st.nav.index = keep && len ? Math.min(prevIndex, len - 1) : 0;
+    showCurrent(scroll);
+  }
+
+  function scrollInto(container, range) {
+    const rect = range.getBoundingClientRect();
+    const box2 = container.getBoundingClientRect();
+    if (rect.top >= box2.top + 24 && rect.bottom <= box2.bottom - 24) return;
+    container.scrollTop += rect.top - box2.top - box2.height / 2;
+  }
+
+  function showCurrent(scroll) {
+    if (HL_OK) { hl['vn-current'].clear(); hl['vn-ed-current'].clear(); }
+    unreveal();
+    const it = st.nav.items[st.nav.index];
+    if (it) {
+      if (HL_OK) hl[it.kind === 'editor' ? 'vn-ed-current' : 'vn-current'].add(it.range);
+      if (it.secretEl && !it.secretEl.classList.contains('revealed')) {
+        it.secretEl.classList.add('revealed');
+        st.revealed = it.secretEl;
+      }
+      if (scroll) scrollInto(scroller, it.range);
+    }
+    updateFindBar();
+  }
+
+  function go(delta) {
+    const len = st.nav.items.length;
+    if (!len) return false;
+    st.nav.index = (st.nav.index + delta + len) % len;
+    showCurrent(true);
+    return true;
+  }
+
+  function copyMatches() {
+    if (!st.results?.size) { toast('No matches to copy.'); return; }
+    const out = [];
+    for (const id of hooks.orderedIds()) {
+      const r = st.results.get(id);
+      const n = r && hooks.note(id);
+      if (!n) continue;
+      for (const [s, e] of r.t) out.push(n.title.slice(s, e));
+      for (const [s, e] of r.b) out.push(n.body.slice(s, e));
+    }
+    hooks.copy(out.join('\n'), `Copied ${out.length} match${out.length === 1 ? '' : 'es'}`);
+  }
+
+  function toggle(k) {
+    opts[k] = !opts[k];
+    persist();
+    renderOpts();
+    if (st.query) run();
+  }
+
+  function cycleScope() {
+    opts.scope = SCOPES[(SCOPES.indexOf(opts.scope) + 1) % SCOPES.length];
+    persist();
+    renderOpts();
+    if (st.query) run();
+  }
+
+  // ----- wiring -----
+  input.addEventListener('input', () => schedule(st.query && !input.value ? 0 : 120));
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      if (st.query !== input.value) { run(); return; }
+      const cur = hooks.current();
+      if (cur && st.results?.has(cur.id) && st.nav.items.length) { go(e.shiftKey ? -1 : 1); return; }
+      // open the first (or next) matching note
+      const ids = hooks.orderedIds().filter((id) => st.results?.has(id));
+      if (!ids.length) return;
+      const i = cur ? ids.indexOf(cur.id) : -1;
+      const next = ids[(i + (e.shiftKey ? -1 : 1) + ids.length) % ids.length] ?? ids[0];
+      hooks.open(next);
+    } else if (e.key === 'Escape') {
+      if (input.value) { e.preventDefault(); input.value = ''; run(); }
+    } else if (e.key === 'ArrowDown') {
+      const first = $('.card-note');
+      if (first) { e.preventDefault(); first.focus(); }
+    }
+  });
+  for (const [k, b] of Object.entries(optBtns)) {
+    b.addEventListener('mousedown', (e) => e.preventDefault());
+    b.addEventListener('click', () => toggle(k));
+  }
+  scopeBtn.addEventListener('click', cycleScope);
+  $('#btn-copy-matches').addEventListener('click', copyMatches);
+  $('#find-prev').addEventListener('click', () => go(-1));
+  $('#find-next').addEventListener('click', () => go(1));
+
+  renderOpts();
+  renderStatus();
+  updateFindBar();
+
+  return {
+    /** true when the list should be filtered by results */
+    filtering: () => !!(st.query && !st.error && st.results),
+    hits: (id) => st.results?.get(id),
+    emptyMessage: () => (st.slow ? 'Search stopped: pattern too slow.' : 'No matching notes.'),
+    titleNodes(n, fallback) {
+      const r = st.results?.get(n.id);
+      if (!r?.t.length || !n.title.trim()) return fallback;
+      return markedNodes(n.title, r.t, 0, n.title.length);
+    },
+    snippetNodes(n) {
+      const r = st.results?.get(n.id);
+      return r?.b.length ? snippetAround(n.body, r.b) : null;
+    },
+    refreshNote,
+    /** notes changed (edit/sync/import): re-run in the background */
+    notesChanged() { if (st.query && !st.error) schedule(400); },
+    /** current note's text changed: keep editor highlights aligned immediately */
+    bodyEdited() { if (st.re) refreshNote({ keep: true, scroll: false }); },
+    focus() { input.focus(); input.select(); },
+    clear() { input.value = ''; run(); },
+    shortcut(code) {
+      switch (code) {
+        case 'KeyS': this.focus(); return true;
+        case 'KeyI': toggle('caseSensitive'); return true;
+        case 'KeyW': toggle('wholeWord'); return true;
+        case 'KeyR': toggle('regex'); return true;
+        case 'KeyV': cycleScope(); return true;
+        case 'KeyC': copyMatches(); return true;
+        case 'ArrowDown': return go(1);
+        case 'ArrowUp': return go(-1);
+        default: return false;
+      }
+    },
+    /** wipe everything (on lock) — also kills the worker holding decrypted text */
+    reset() {
+      clearTimeout(runTimer);
+      cancelInflight();
+      killWorker();
+      input.value = '';
+      Object.assign(st, { query: '', error: null, slow: false, results: null, total: 0, truncated: false, re: null, nav: { items: [], index: 0 } });
+      clearHighlights();
+      unreveal();
+      renderStatus();
+      updateFindBar();
+    },
+  };
+}

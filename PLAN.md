@@ -95,10 +95,10 @@ note {title, body, pinned} ──pad to 256 B──AES-256-GCM(DEK, random 96-bi
 - [x] Sign up / sign in / verify email / reset account password / sign out
 - [x] Create vault passphrase (strength meter) / unlock / lock / change passphrase
 - [x] Add, edit (autosave), delete (with confirmation), and pin notes
-- [x] Search (client-side, over decrypted notes)
+- [x] Search: plain / whole word / regex, case, secret scope, highlights, match navigation, copy matches (worker with 1.5 s timeout)
 - [x] Markdown: headings, bold, italic, strikethrough, inline/fenced code, lists, task lists
       (clickable checkboxes), quotes, links, horizontal rules, `||secrets||`
-- [x] Edit / Split / Preview views, formatting toolbar, keyboard shortcuts
+- [x] Home grid of note cards; click = view (tick checkboxes), double-click = edit; Esc closes, Esc on home locks; empty notes never saved; delete with Undo
 - [x] Export: note → `.md`, all → `.md`, all → `.json`, **encrypted backup** → `.json`
 - [x] Live sync across devices (Firestore listeners)
 - [x] Responsive, dark/light theme
