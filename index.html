@@ -1,0 +1,323 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="referrer" content="no-referrer">
+  <meta name="color-scheme" content="dark light">
+  <meta name="theme-color" content="#0b0d12">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Vault Notes</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <script type="module" src="/src/main.js"></script>
+</head>
+<body>
+  <noscript>Vault Notes needs JavaScript to encrypt and decrypt your notes.</noscript>
+
+  <!-- Loading -->
+  <section id="screen-loading" class="screen center">
+    <div class="spinner" role="status" aria-label="Loading"></div>
+  </section>
+
+  <!-- Config / fatal error -->
+  <section id="screen-error" class="screen center" hidden>
+    <div class="card">
+      <div class="brand"><span class="logo" data-icon="shield"></span><div><h1>Vault Notes</h1></div></div>
+      <h2>Something needs attention</h2>
+      <p id="error-text" class="muted"></p>
+    </div>
+  </section>
+
+  <!-- Sign in / sign up -->
+  <section id="screen-auth" class="screen center" hidden>
+    <div class="card auth-card">
+      <div class="brand">
+        <span class="logo" data-icon="shield"></span>
+        <div><h1>Vault Notes</h1><p class="muted">End-to-end encrypted notes</p></div>
+      </div>
+
+      <div class="tabs" role="tablist" id="auth-tabs">
+        <button type="button" class="tab active" role="tab" aria-selected="true" data-tab="signin">Sign in</button>
+        <button type="button" class="tab" role="tab" aria-selected="false" data-tab="signup">Create account</button>
+      </div>
+
+      <form id="form-signin" class="stack" novalidate>
+        <label class="field">Email
+          <input type="email" name="email" autocomplete="username" required maxlength="254" inputmode="email" spellcheck="false">
+        </label>
+        <label class="field">Account password
+          <span class="pw"><input type="password" name="password" autocomplete="current-password" required maxlength="256"><button type="button" class="pw-toggle" aria-label="Show password" data-icon="eye"></button></span>
+        </label>
+        <button class="btn primary block" type="submit">Sign in</button>
+        <button class="link" type="button" id="btn-forgot">Forgot account password?</button>
+      </form>
+
+      <form id="form-signup" class="stack" novalidate hidden>
+        <label class="field">Email
+          <input type="email" name="email" autocomplete="username" required maxlength="254" inputmode="email" spellcheck="false">
+        </label>
+        <label class="field">Account password
+          <span class="pw"><input type="password" name="password" autocomplete="new-password" required minlength="12" maxlength="256"><button type="button" class="pw-toggle" aria-label="Show password" data-icon="eye"></button></span>
+        </label>
+        <div class="meter" id="signup-meter" data-score="0"><div class="meter-bar"><span></span></div><span class="meter-label"></span></div>
+        <label class="field">Confirm password
+          <input type="password" name="confirm" autocomplete="new-password" required maxlength="256">
+        </label>
+        <p class="hint">At least 12 characters. This password only signs you in — your notes are protected by a separate <strong>vault passphrase</strong> you'll create next.</p>
+        <button class="btn primary block" type="submit">Create account</button>
+      </form>
+
+      <p class="form-msg" id="auth-msg" role="alert"></p>
+    </div>
+  </section>
+
+  <!-- Email action links (verify email / reset password) -->
+  <section id="screen-action" class="screen center" hidden>
+    <div class="card">
+      <div class="brand"><span class="logo" data-icon="shield"></span><div><h1>Vault Notes</h1></div></div>
+      <div id="action-status" class="stack">
+        <h2 id="action-title">Checking link…</h2>
+        <p id="action-text" class="muted"></p>
+      </div>
+      <form id="form-reset" class="stack" novalidate hidden>
+        <p class="muted">Choose a new <strong>account password</strong> for <strong id="reset-email"></strong>. Your vault passphrase is not affected.</p>
+        <label class="field">New account password
+          <span class="pw"><input type="password" name="password" autocomplete="new-password" required minlength="12" maxlength="256"><button type="button" class="pw-toggle" aria-label="Show password" data-icon="eye"></button></span>
+        </label>
+        <div class="meter" id="reset-meter" data-score="0"><div class="meter-bar"><span></span></div><span class="meter-label"></span></div>
+        <label class="field">Confirm password
+          <input type="password" name="confirm" autocomplete="new-password" required maxlength="256">
+        </label>
+        <button class="btn primary block" type="submit">Set new password</button>
+      </form>
+      <p class="form-msg" id="action-msg" role="alert"></p>
+      <button class="btn primary block" type="button" id="btn-action-continue" hidden>Continue</button>
+    </div>
+  </section>
+
+  <!-- Verify email -->
+  <section id="screen-verify" class="screen center" hidden>
+    <div class="card">
+      <div class="hero-icon" data-icon="mail"></div>
+      <h2>Verify your email</h2>
+      <p class="muted">We sent a verification link to <strong id="verify-email"></strong>. Open it, then come back here.</p>
+      <div class="stack">
+        <button class="btn primary block" type="button" id="btn-verified">I've verified my email</button>
+        <form id="form-paste-link" class="stack paste-link" novalidate>
+          <label class="field">Link not working? Paste it here
+            <input type="text" name="link" placeholder="https://…/__/auth/action?mode=verifyEmail&amp;oobCode=…" autocomplete="off" spellcheck="false" maxlength="2048">
+          </label>
+          <button class="btn ghost block" type="submit">Verify with pasted link</button>
+        </form>
+        <div class="row gap">
+          <button class="btn ghost grow" type="button" id="btn-resend">Resend email</button>
+          <button class="btn ghost grow" type="button" id="btn-verify-signout">Sign out</button>
+        </div>
+      </div>
+      <p class="form-msg" id="verify-msg" role="alert"></p>
+    </div>
+  </section>
+
+  <!-- Vault: unlock / create -->
+  <section id="screen-vault" class="screen center" hidden>
+    <div class="card">
+      <form id="form-unlock" class="stack" novalidate>
+        <div class="hero-icon" data-icon="lock"></div>
+        <h2>Unlock your vault</h2>
+        <p class="muted">Your notes are decrypted on this device only.</p>
+        <label class="field">Vault passphrase
+          <span class="pw"><input type="password" name="passphrase" autocomplete="off" required maxlength="1024" spellcheck="false"><button type="button" class="pw-toggle" aria-label="Show passphrase" data-icon="eye"></button></span>
+        </label>
+        <button class="btn primary block" type="submit">Unlock</button>
+      </form>
+
+      <form id="form-setup" class="stack" novalidate hidden>
+        <div class="hero-icon" data-icon="key"></div>
+        <h2>Create your vault passphrase</h2>
+        <ul class="facts">
+          <li><span data-icon="check"></span>It encrypts every note <strong>before</strong> it leaves this device.</li>
+          <li><span data-icon="check"></span>It is never sent anywhere — not even to Firebase.</li>
+          <li class="warn"><span data-icon="x"></span>It <strong>cannot be reset or recovered</strong>. Forget it and your notes are gone.</li>
+          <li><span data-icon="check"></span>Use something different from your account password — e.g. 4–6 random words.</li>
+        </ul>
+        <label class="field">Vault passphrase
+          <span class="pw"><input type="password" name="passphrase" autocomplete="off" required minlength="12" maxlength="1024" spellcheck="false"><button type="button" class="pw-toggle" aria-label="Show passphrase" data-icon="eye"></button></span>
+        </label>
+        <div class="meter" id="setup-meter" data-score="0"><div class="meter-bar"><span></span></div><span class="meter-label"></span></div>
+        <label class="field">Confirm passphrase
+          <input type="password" name="confirm" autocomplete="off" required maxlength="1024" spellcheck="false">
+        </label>
+        <label class="check"><input type="checkbox" name="ack" required> I understand this passphrase can't be recovered and I've stored it safely.</label>
+        <button class="btn primary block" type="submit">Create vault</button>
+      </form>
+
+      <p class="form-msg" id="vault-msg" role="alert"></p>
+      <p class="tiny muted center-text">Signed in as <span id="vault-email"></span> · <button class="link" type="button" id="btn-vault-signout">Sign out</button></p>
+    </div>
+  </section>
+
+  <!-- App -->
+  <section id="screen-app" class="screen app" hidden>
+    <aside class="sidebar">
+      <header class="side-head">
+        <div class="brand small"><span class="logo" data-icon="shield"></span><strong>Vault Notes</strong></div>
+        <div class="row">
+          <button class="icon-btn" type="button" id="btn-settings" title="Settings" aria-label="Settings" data-icon="settings"></button>
+          <button class="icon-btn" type="button" id="btn-lock" title="Lock (Ctrl+Shift+L)" aria-label="Lock vault" data-icon="lock"></button>
+        </div>
+      </header>
+      <div class="side-actions">
+        <label class="search" data-icon="search">
+          <input id="search" type="search" placeholder="Search notes" autocomplete="off" spellcheck="false" aria-label="Search notes">
+        </label>
+        <button class="btn primary" type="button" id="btn-new" title="New note (Alt+N)" data-icon="plus">New</button>
+      </div>
+      <ul id="note-list" class="note-list" role="listbox" aria-label="Notes"></ul>
+      <footer class="side-foot"><span data-icon="shield"></span><span id="note-count">0 notes</span><span class="dot">·</span>AES-256-GCM</footer>
+    </aside>
+
+    <main class="main">
+      <div id="empty-state" class="empty">
+        <div class="hero-icon" data-icon="note"></div>
+        <h2>Your encrypted notes</h2>
+        <p class="muted">Select a note or create a new one.</p>
+        <button class="btn primary" type="button" id="btn-new-empty" data-icon="plus">New note</button>
+        <dl class="shortcuts">
+          <div><dt><kbd>Alt</kbd>+<kbd>N</kbd></dt><dd>New note</dd></div>
+          <div><dt><kbd>Alt</kbd>+<kbd>P</kbd></dt><dd>Cycle edit / split / preview</dd></div>
+          <div><dt><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>L</kbd></dt><dd>Lock vault</dd></div>
+          <div><dt><code>||1234 5678||</code></dt><dd>Hidden secret</dd></div>
+        </dl>
+      </div>
+
+      <div id="editor" class="editor" hidden>
+        <header class="editor-head">
+          <button class="icon-btn mobile-only" type="button" id="btn-back" aria-label="Back to notes" data-icon="back"></button>
+          <input id="note-title" class="title-input" placeholder="Untitled" maxlength="200" autocomplete="off" spellcheck="false" aria-label="Note title">
+          <div class="row head-actions">
+            <div class="seg" role="group" aria-label="View mode">
+              <button type="button" data-view="edit" title="Edit" aria-label="Edit" data-icon="pen"></button>
+              <button type="button" data-view="split" class="desktop-only" title="Split" aria-label="Split view" data-icon="split"></button>
+              <button type="button" data-view="preview" title="Preview" aria-label="Preview" data-icon="eye"></button>
+            </div>
+            <button class="icon-btn" type="button" id="btn-pin" title="Pin" aria-label="Pin note" aria-pressed="false" data-icon="pin"></button>
+            <div class="menu-wrap">
+              <button class="icon-btn" type="button" id="btn-export" title="Export" aria-label="Export" aria-haspopup="menu" aria-expanded="false" data-icon="download"></button>
+              <div class="menu" id="export-menu" role="menu" hidden>
+                <button type="button" role="menuitem" data-export="note-md">This note (.md)</button>
+                <button type="button" role="menuitem" data-export="all-md">All notes (.md)</button>
+                <button type="button" role="menuitem" data-export="all-json">All notes (.json)</button>
+                <div class="menu-sep"></div>
+                <button type="button" role="menuitem" data-export="encrypted" data-icon="lock">Encrypted backup</button>
+              </div>
+            </div>
+            <button class="icon-btn danger" type="button" id="btn-delete" title="Delete note" aria-label="Delete note" data-icon="trash"></button>
+          </div>
+        </header>
+
+        <div class="toolbar" id="toolbar" role="toolbar" aria-label="Formatting">
+          <button type="button" data-md="heading" title="Heading" aria-label="Heading" data-icon="heading"></button>
+          <button type="button" data-md="bold" title="Bold (Ctrl+B)" aria-label="Bold" data-icon="bold"></button>
+          <button type="button" data-md="italic" title="Italic (Ctrl+I)" aria-label="Italic" data-icon="italic"></button>
+          <button type="button" data-md="strike" title="Strikethrough" aria-label="Strikethrough" data-icon="strike"></button>
+          <span class="tb-sep"></span>
+          <button type="button" data-md="ul" title="Bullet list" aria-label="Bullet list" data-icon="list"></button>
+          <button type="button" data-md="ol" title="Numbered list" aria-label="Numbered list" data-icon="olist"></button>
+          <button type="button" data-md="task" title="Checklist" aria-label="Checklist" data-icon="task"></button>
+          <button type="button" data-md="quote" title="Quote" aria-label="Quote" data-icon="quote"></button>
+          <span class="tb-sep"></span>
+          <button type="button" data-md="code" title="Code" aria-label="Code" data-icon="code"></button>
+          <button type="button" data-md="link" title="Link (Ctrl+K)" aria-label="Link" data-icon="link"></button>
+          <button type="button" data-md="hr" title="Divider" aria-label="Divider" data-icon="hr"></button>
+          <span class="tb-sep"></span>
+          <button type="button" data-md="secret" class="tb-secret" title="Hide sensitive value (Ctrl+Shift+H)" aria-label="Hide sensitive value" data-icon="eyeOff">Secret</button>
+        </div>
+
+        <div class="panes" id="panes" data-view="edit">
+          <textarea id="note-body" spellcheck="false" autocomplete="off" autocapitalize="sentences" aria-label="Note content"
+            placeholder="Start writing… Markdown supported.&#10;&#10;Wrap sensitive values in double pipes to hide them: ||4111 1111 1111 1111||"></textarea>
+          <article id="preview" class="preview md" aria-label="Preview"></article>
+        </div>
+
+        <footer class="status">
+          <span id="save-status" class="save-status" data-state="saved"><span class="dot-ind"></span><span class="txt">Encrypted · saved</span></span>
+          <span id="note-meta" class="muted"></span>
+        </footer>
+      </div>
+    </main>
+  </section>
+
+  <!-- Confirm dialog -->
+  <dialog id="dlg-confirm" class="dialog" aria-labelledby="confirm-title">
+    <h2 id="confirm-title"></h2>
+    <p id="confirm-body" class="muted"></p>
+    <div class="row gap end">
+      <button class="btn ghost" type="button" id="confirm-cancel">Cancel</button>
+      <button class="btn primary" type="button" id="confirm-ok">Confirm</button>
+    </div>
+  </dialog>
+
+  <!-- Settings dialog -->
+  <dialog id="dlg-settings" class="dialog wide" aria-labelledby="settings-title">
+    <div class="dialog-head">
+      <h2 id="settings-title">Settings</h2>
+      <button class="icon-btn" type="button" id="settings-close" aria-label="Close" data-icon="x"></button>
+    </div>
+
+    <section class="set-section">
+      <h3>Security</h3>
+      <label class="field inline">Auto-lock after inactivity
+        <select id="set-autolock">
+          <option value="1">1 minute</option>
+          <option value="3">3 minutes</option>
+          <option value="5">5 minutes</option>
+          <option value="15">15 minutes</option>
+          <option value="30">30 minutes</option>
+        </select>
+      </label>
+    </section>
+
+    <section class="set-section">
+      <h3>Change vault passphrase</h3>
+      <form id="form-passphrase" class="stack" novalidate>
+        <label class="field">Account password <span class="muted tiny">(required to confirm it's you)</span>
+          <input type="password" name="account" autocomplete="current-password" required maxlength="256">
+        </label>
+        <label class="field">Current vault passphrase
+          <input type="password" name="current" autocomplete="off" required maxlength="1024" spellcheck="false">
+        </label>
+        <label class="field">New vault passphrase
+          <input type="password" name="next" autocomplete="off" required minlength="12" maxlength="1024" spellcheck="false">
+        </label>
+        <div class="meter" id="change-meter" data-score="0"><div class="meter-bar"><span></span></div><span class="meter-label"></span></div>
+        <label class="field">Confirm new passphrase
+          <input type="password" name="confirm" autocomplete="off" required maxlength="1024" spellcheck="false">
+        </label>
+        <button class="btn primary" type="submit">Change passphrase</button>
+        <p class="form-msg" id="passphrase-msg" role="alert"></p>
+      </form>
+    </section>
+
+    <section class="set-section">
+      <h3>Account</h3>
+      <p class="muted">Signed in as <strong id="set-email"></strong></p>
+      <div class="row gap wrap">
+        <button class="btn ghost" type="button" id="btn-reset-account" data-icon="mail">Email password reset link</button>
+        <button class="btn ghost danger-text" type="button" id="btn-signout" data-icon="logout">Sign out</button>
+      </div>
+    </section>
+
+    <section class="set-section">
+      <h3>How your data is protected</h3>
+      <ul class="facts small">
+        <li><span data-icon="check"></span>Notes are encrypted on this device with AES-256-GCM before upload.</li>
+        <li><span data-icon="check"></span>Key derived from your passphrase with PBKDF2-SHA256 (600,000 rounds).</li>
+        <li><span data-icon="check"></span>Firebase only ever stores ciphertext; it never sees your passphrase.</li>
+        <li><span data-icon="check"></span>Locking wipes the key and all decrypted notes from memory.</li>
+      </ul>
+    </section>
+  </dialog>
+
+  <div id="toasts" class="toasts" aria-live="polite"></div>
+</body>
+</html>

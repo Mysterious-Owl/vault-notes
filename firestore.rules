@@ -1,0 +1,93 @@
+rules_version = '2';
+
+// Vault Notes — server-side access control.
+// The server only ever stores ciphertext; these rules make sure nobody but the
+// verified owner can read or overwrite it, and that stored data has a strict shape.
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ---------------------------------------------------------------------
+    // 🔒 SINGLE-USER LOCK (recommended).
+    // After you create your account, copy your UID from
+    // Firebase console → Authentication → Users, then replace the body with:
+    //     return request.auth.uid in ['PASTE_YOUR_UID_HERE'];
+    // and run:  firebase deploy --only firestore:rules
+    // ---------------------------------------------------------------------
+    function isAllowedUser() {
+      return true;
+    }
+
+    function isOwner(uid) {
+      return request.auth != null
+        && request.auth.uid == uid
+        && request.auth.token.email_verified == true
+        && request.auth.token.firebase.sign_in_provider == 'password'
+        && isAllowedUser();
+    }
+
+    // Signed in (with the account password) within the last 10 minutes.
+    function recentLogin() {
+      return request.auth.token.auth_time > (request.time.toMillis() / 1000) - 600;
+    }
+
+    function isB64(s, minLen, maxLen) {
+      return s is string
+        && s.size() >= minLen
+        && s.size() <= maxLen
+        && s.matches('^[A-Za-z0-9+/]+={0,2}$');
+    }
+
+    function validVault(d) {
+      return d.keys().hasOnly(['v', 'kdf', 'iter', 'salt', 'wrapIv', 'wrappedKey', 'createdAt', 'updatedAt'])
+        && d.keys().hasAll(['v', 'kdf', 'iter', 'salt', 'wrapIv', 'wrappedKey', 'createdAt', 'updatedAt'])
+        && d.v == 1
+        && d.kdf == 'PBKDF2-SHA256'
+        && d.iter is int && d.iter >= 300000 && d.iter <= 5000000
+        && isB64(d.salt, 16, 64)
+        && isB64(d.wrapIv, 16, 16)
+        && isB64(d.wrappedKey, 40, 128)
+        && d.updatedAt == request.time;
+    }
+
+    function validNote(d) {
+      return d.keys().hasOnly(['v', 'iv', 'ct', 'createdAt', 'updatedAt'])
+        && d.keys().hasAll(['v', 'iv', 'ct', 'createdAt', 'updatedAt'])
+        && d.v == 1
+        && isB64(d.iv, 16, 16)
+        && d.ct is string && d.ct.size() >= 24 && d.ct.size() <= 900000
+        && d.updatedAt == request.time;
+    }
+
+    match /users/{uid} {
+      // Vault record: KDF salt + wrapped data key. Never listable, never deletable.
+      allow get: if isOwner(uid);
+      allow create: if isOwner(uid)
+        && validVault(request.resource.data)
+        && request.resource.data.createdAt == request.time;
+      // Passphrase change: requires a fresh account-password login.
+      allow update: if isOwner(uid)
+        && recentLogin()
+        && validVault(request.resource.data)
+        && request.resource.data.createdAt == resource.data.createdAt;
+      allow list, delete: if false;
+
+      match /notes/{noteId} {
+        allow get, list: if isOwner(uid);
+        allow create: if isOwner(uid)
+          && noteId.size() <= 64
+          && validNote(request.resource.data)
+          && request.resource.data.createdAt == request.time;
+        allow update: if isOwner(uid)
+          && validNote(request.resource.data)
+          && request.resource.data.createdAt == resource.data.createdAt;
+        allow delete: if isOwner(uid);
+      }
+    }
+
+    // Deny everything else.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "indexes": [],
+  "fieldOverrides": [
+    { "collectionGroup": "notes", "fieldPath": "ct", "indexes": [] },
+    { "collectionGroup": "notes", "fieldPath": "iv", "indexes": [] }
+  ]
+}
