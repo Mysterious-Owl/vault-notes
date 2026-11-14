@@ -61,12 +61,12 @@ Open `https://<project-id>.web.app`.
 | Action | How |
 |---|---|
 | New note | **New** button or <kbd>Alt</kbd>+<kbd>N</kbd> |
-| Hide a sensitive value | `||4111 1111 1111 1111||` or select text → **Secret** (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>H</kbd>) |
+| Hide a sensitive value | `||4111 1111 1111 1111||` or select text → **Secret** (<kbd>Alt</kbd>+<kbd>H</kbd>) |
 | Reveal / copy a secret | Click it to reveal. Use the copy icon to copy (the clipboard clears after 30 s) |
 | Edit / Split / Preview | Toolbar toggle or <kbd>Alt</kbd>+<kbd>P</kbd> |
-| Bold / italic / link | <kbd>Ctrl</kbd>+<kbd>B</kbd> / <kbd>I</kbd> / <kbd>K</kbd> |
+| Bold / italic / link | <kbd>Ctrl</kbd>+<kbd>B</kbd> / <kbd>Ctrl</kbd>+<kbd>I</kbd> / <kbd>Alt</kbd>+<kbd>K</kbd> |
 | Checklists | `- [ ] item`. Click checkboxes in preview to tick them |
-| Lock now | Lock icon or <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>L</kbd> |
+| Lock now | Lock icon or <kbd>Alt</kbd>+<kbd>L</kbd> |
 | Auto-lock | Settings → 1 to 30 minutes of inactivity (default 5) |
 | Export | Download icon → this note `.md`, all `.md`, all `.json`, or **Encrypted backup** |
 | Change passphrase | Settings (needs your account password and the current passphrase) |

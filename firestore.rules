@@ -15,7 +15,7 @@ service cloud.firestore {
     // and run:  firebase deploy --only firestore:rules
     // ---------------------------------------------------------------------
     function isAllowedUser() {
-      return true;
+      return request.auth.uid in ['xJcSTTjS9nhcPrGvImAqKIZ3sPB2'];
     }
 
     function isOwner(uid) {

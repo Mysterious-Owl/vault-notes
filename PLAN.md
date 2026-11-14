@@ -82,7 +82,7 @@ note {title, body, pinned} ──pad to 256 B──AES-256-GCM(DEK, random 96-bi
 - Links allow only `http`, `https` and `mailto`, and open with `noopener noreferrer`. No images, so nothing can phone home.
 - **`||secret||` syntax**: the value is blurred until you click it. One-click copy, and the **clipboard auto-clears after 30 s**.
   Secrets are masked in the note list previews.
-- **Auto-lock** after inactivity (default 5 min, configurable). Also a manual lock (Ctrl+Shift+L).
+- **Auto-lock** after inactivity (default 5 min, configurable). Also a manual lock (Alt+L).
   Locking wipes the key, the decrypted notes and the editor DOM.
 - Browser **spellcheck is disabled** in the editor, because Chrome's "enhanced spellcheck" sends text to Google.
 - Plaintext exports need an explicit confirmation.

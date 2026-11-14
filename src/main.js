@@ -1122,12 +1122,15 @@ function wireApp() {
       insertText(body, '  ');
       return;
     }
-    if (!mod) return;
-    const k = e.key.toLowerCase();
-    if (k === 'b' && !e.shiftKey) { e.preventDefault(); applyMd('bold'); }
-    else if (k === 'i' && !e.shiftKey) { e.preventDefault(); applyMd('italic'); }
-    else if (k === 'k' && !e.shiftKey) { e.preventDefault(); applyMd('link'); }
-    else if (k === 'h' && e.shiftKey) { e.preventDefault(); applyMd('secret'); }
+    // Alt+letter for app commands (Chrome leaves these free); e.code keeps it layout/macOS-safe.
+    if (e.altKey && !mod && !e.shiftKey) {
+      if (e.code === 'KeyK') { e.preventDefault(); applyMd('link'); }
+      else if (e.code === 'KeyH') { e.preventDefault(); applyMd('secret'); }
+      return;
+    }
+    if (!mod || e.shiftKey || e.altKey) return;
+    if (e.code === 'KeyB') { e.preventDefault(); applyMd('bold'); }
+    else if (e.code === 'KeyI') { e.preventDefault(); applyMd('italic'); }
   });
 
   for (const b of $$('#toolbar [data-md]')) {
@@ -1156,15 +1159,15 @@ function wireApp() {
     const mod = e.ctrlKey || e.metaKey;
     const k = e.key.toLowerCase();
     if (e.key === 'Escape' && !menu.hidden) { menu.hidden = true; exportBtn.focus(); return; }
-    if (mod && e.shiftKey && k === 'l') { e.preventDefault(); lock(); return; }
-    if (mod && !e.shiftKey && k === 's') { e.preventDefault(); saveNow(); return; }
-    if (e.altKey && !mod && !e.shiftKey && (k === 'p' || e.code === 'KeyP') && S.currentId) {
+    if (e.altKey && !mod && !e.shiftKey && e.code === 'KeyL') { e.preventDefault(); lock(); return; }
+    if (mod && !e.shiftKey && !e.altKey && e.code === 'KeyS') { e.preventDefault(); saveNow(); return; }
+    if (e.altKey && !mod && !e.shiftKey && e.code === 'KeyP' && S.currentId) {
       e.preventDefault();
       const order = matchMedia('(max-width: 900px)').matches ? ['edit', 'preview'] : VIEWS;
       setView(order[(order.indexOf(prefs.view) + 1) % order.length]);
       return;
     }
-    if (e.altKey && !mod && (k === 'n' || e.code === 'KeyN')) { e.preventDefault(); newNote(); }
+    if (e.altKey && !mod && !e.shiftKey && e.code === 'KeyN') { e.preventDefault(); newNote(); }
   });
 
   window.addEventListener('online', () => { if (S.pending) setStatus('saving'); });
