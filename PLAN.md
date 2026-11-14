@@ -27,8 +27,12 @@ Two separate secrets:
 ```
 vault passphrase ──PBKDF2-SHA256 (600,000 iters, 16-byte random salt)──► KEK (AES-256)
 random 256-bit DEK ──AES-256-GCM wrap with KEK (AAD = uid)──────────────► wrappedKey (stored)
-note {title, body, pinned} ──pad to 256 B──AES-256-GCM(DEK, random 96-bit IV,
-                                            AAD = uid + noteId)──────────► ciphertext (stored)
+note {title, body, pinned, created, modified, src?}
+        ──pad to 256 B──AES-256-GCM(DEK, random 96-bit IV, AAD = uid + noteId)──► ciphertext (stored)
+
+optional, per device (fingerprint unlock):
+passkey ──WebAuthn PRF(salt), after biometric──► 32 bytes ──HKDF──► device KEK
+DEK ──AES-256-GCM wrap with device KEK──► stored in that device's localStorage only
 ```
 
 - **DEK / KEK split**: changing the passphrase only re-wraps one key. Notes aren't re-encrypted.
@@ -37,12 +41,17 @@ note {title, body, pinned} ──pad to 256 B──AES-256-GCM(DEK, random 96-bi
   can't swap or replay notes between slots without decryption failing.
 - **Length padding**: plaintext is padded to 256-byte blocks so stored sizes reveal less about content.
 - **GCM auth tag**: a wrong passphrase or tampered data fails loudly. Nothing is silently corrupted.
+- **Note dates live inside the ciphertext** (`created` / `modified`), so imported notes keep their
+  original dates. The server's own `createdAt` / `updatedAt` are just write times.
 
 ## 3. Authentication
 
 - Firebase Auth with **email + password** only. No popups or iframes, so the CSP can stay tight.
 - **Email verification is required**. Firestore rules reject unverified tokens.
-- **Session-only persistence**: closing the tab signs you out.
+- **Session-only persistence**: closing the tab signs you out. Exception: a device where you
+  turn on **fingerprint unlock** stays signed in (notes still need the fingerprint to decrypt).
+- **Fingerprint / face unlock** (opt-in, per device): WebAuthn passkey + PRF extension, see §2.
+  The passphrase is never stored; it keeps working everywhere.
 - **Re-authentication** with the account password is required to change the vault passphrase.
   Rules enforce a login within the last 10 minutes.
 - Generic error messages (no account enumeration). Firebase throttles brute-force attempts.
@@ -70,9 +79,11 @@ note {title, body, pinned} ──pad to 256 B──AES-256-GCM(DEK, random 96-bi
 - **CSP**: `default-src 'none'`, `script-src 'self'`, `style-src 'self'`. No inline scripts or styles.
   Network access is allowed only to the Firebase Auth and Firestore endpoints.
   Also `frame-ancestors 'none'`, `form-action 'none'`, `base-uri 'none'`, `object-src 'none'`,
-  and **Trusted Types** required.
-- HSTS (2 years, preload), `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`,
-  `Referrer-Policy: no-referrer`, a locked-down `Permissions-Policy`, COOP/CORP same-origin.
+  `worker-src 'self'` (the search worker), and **Trusted Types** required (the worker URL goes
+  through a policy that allows exactly that one file).
+- HSTS with preload (Firebase Hosting caps `max-age` at 1 year), `X-Content-Type-Options: nosniff`,
+  `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, COOP/CORP same-origin, and a
+  locked-down `Permissions-Policy` (everything off except WebAuthn for this site).
 - The Firebase SDK is **bundled and self-hosted**, so no third-party scripts load at runtime.
 - `index.html` is never cached. Hashed assets are immutable.
 
@@ -81,12 +92,16 @@ note {title, body, pinned} ──pad to 256 B──AES-256-GCM(DEK, random 96-bi
 - **No `innerHTML` anywhere**. The Markdown renderer builds DOM nodes directly, so stored XSS is impossible by construction.
 - Links allow only `http`, `https` and `mailto`, and open with `noopener noreferrer`. No images, so nothing can phone home.
 - **`||secret||` syntax**: the value is blurred until you click it. One-click copy, and the **clipboard auto-clears after 30 s**.
-  Secrets are masked in the note list previews.
-- **Auto-lock** after inactivity (default 5 min, configurable). Also a manual lock (Alt+L).
-  Locking wipes the key, the decrypted notes and the editor DOM.
+  Secrets stay blurred on the home cards and are masked (`••••`) in search snippets.
+- **Auto-lock** after inactivity (default 5 min, configurable). Manual lock: click the logo, Esc on
+  the home page, or Alt+L. Locking wipes the key, decrypted notes, cards, editor DOM and the search worker.
+- **Search** runs in a Web Worker that is killed after 1.5 s, so a catastrophic regex can't freeze the app.
+  Search terms are never stored.
 - Browser **spellcheck is disabled** in the editor, because Chrome's "enhanced spellcheck" sends text to Google.
 - Plaintext exports need an explicit confirmation.
-- localStorage holds only UI preferences (view mode, auto-lock time). Never note data.
+- localStorage holds only UI preferences (layout, auto-lock time, search toggles) and, on devices with
+  fingerprint unlock, the passkey-wrapped vault key. Never note data or search terms.
+- **No service worker**: the installed PWA always loads the latest deployed code (nothing stale cached).
 
 ---
 
@@ -94,24 +109,29 @@ note {title, body, pinned} ──pad to 256 B──AES-256-GCM(DEK, random 96-bi
 
 - [x] Sign up / sign in / verify email / reset account password / sign out
 - [x] Create vault passphrase (strength meter) / unlock / lock / change passphrase
-- [x] Add, edit (autosave), delete (with confirmation), and pin notes
-- [x] Search: plain / whole word / regex, case, secret scope, highlights, match navigation, copy matches (worker with 1.5 s timeout)
+- [x] Add (floating **+**), edit (autosave), pin and delete notes. Delete is instant with **Undo**;
+      empty / whitespace-only notes are never saved
+- [x] Home grid of note cards (masonry; grid or list in Settings); click = view (tick checkboxes),
+      double-click = edit; Esc closes a note, Esc on the home page locks
+- [x] Search: plain / whole word / regex, case, secret scope, highlights, match navigation,
+      copy matches (worker with 1.5 s timeout); compact bar that expands with an options line
 - [x] Markdown: headings, bold, italic, strikethrough, inline/fenced code, lists, task lists
       (clickable checkboxes), quotes, links, horizontal rules, `||secrets||`
-- [x] Home grid of note cards; click = view (tick checkboxes), double-click = edit; Esc closes, Esc on home locks; empty notes never saved; delete with Undo
 - [x] Export: note → `.md`, all → `.md`, all → `.json`, **encrypted backup** → `.json`
+- [x] One-time import from OnePlus Notes (CSV/TSV), keeping original dates
+- [x] Installable PWA + fingerprint/face unlock per device (WebAuthn passkeys + PRF)
 - [x] Live sync across devices (Firestore listeners)
-- [x] Responsive, dark/light theme
+- [x] Responsive (2-column grid on phones), dark/light theme
 
 ## 8. Roadmap — later
 
-- [ ] Import (encrypted backup restore, `.md` files)
-- [ ] Tags / folders, trash with undo
+- [ ] Restore from an encrypted backup; import `.md` files
+- [ ] Tags / folders, trash
 - [ ] Argon2id KDF (WASM, self-hosted) as an option alongside PBKDF2
 - [ ] Recovery key (a second wrap of the DEK, printed once)
 - [ ] TOTP MFA (needs the Identity Platform upgrade; check the free-tier terms)
-- [x] PWA (installable) + fingerprint unlock via passkeys (WebAuthn PRF), per device
-- [ ] Android app with **Capacitor**, wrapping this same codebase, plus biometric unlock
+- [ ] Optional offline mode (service worker), with an explicit "update available" step
+- [ ] Native Android app (Capacitor) only if the PWA falls short
 - [ ] Optional App Check (would need a reCAPTCHA script, which loosens the CSP)
 
 ---
@@ -120,15 +140,21 @@ note {title, body, pinned} ──pad to 256 B──AES-256-GCM(DEK, random 96-bi
 
 | Path | Purpose |
 |---|---|
-| `index.html` | App shell (all screens, no inline JS/CSS) |
-| `src/main.js` | App logic: auth flow, vault, notes, sync, export, auto-lock |
-| `src/crypto.js` | Key derivation, wrapping, note encryption |
+| `index.html` | App shell (all screens and dialogs, no inline JS/CSS) |
+| `src/main.js` | App controller: auth flow, vault, home grid, note dialog, sync, saving, export, import UI, settings, auto-lock |
+| `src/crypto.js` | Key derivation, key wrapping, note encryption |
+| `src/biometric.js` | Fingerprint unlock: passkey + PRF → device key wrapping the vault key |
+| `src/search.js` | Search UI, highlights (CSS Custom Highlight API), match navigation |
+| `src/searchcore.js` | Pure matching helpers (shared with the worker) |
+| `src/search.worker.js` | Runs searches off the main thread (killed after 1.5 s) |
 | `src/markdown.js` | Safe DOM-based Markdown renderer |
-| `src/firebase.js` | Firebase init (session auth, memory-only Firestore cache) |
+| `src/importer.js` | OnePlus Notes CSV/TSV parser → Markdown |
+| `src/firebase.js` | Firebase init (session or per-device persistence, memory-only Firestore cache) |
 | `src/util.js`, `src/icons.js` | DOM helpers, toasts, password strength, SVG icons |
 | `src/styles.css` | UI |
+| `public/` | Favicon, PWA manifest and icons |
 | `firestore.rules` | Server-side access control and schema validation |
-| `firebase.json` | Hosting config and security headers |
+| `firebase.json` | Hosting config, security headers, auth provider, Firestore location |
 
 Stack: Vite (build), Firebase JS SDK (bundled), vanilla JS. No UI framework, which keeps the attack surface small.
 
@@ -141,7 +167,7 @@ Auth: email/password is free. Personal use stays far below these limits.
 
 1. Create a Firebase project. Enable **Email/Password** auth. Create a **Firestore** database (production mode).
 2. Add a Web App, then copy its config into `.env.local`.
-3. `npm run build`, then `firebase deploy --only hosting,firestore`.
+3. `npm run deploy` (builds, then deploys hosting + Firestore rules/indexes).
 4. Sign up, verify email, and create the vault passphrase.
 5. Lock it down: add your UID to the rules allowlist, set `VITE_ALLOW_SIGNUP=false`, redeploy.
 6. Restrict the API key to your hosting domain in Google Cloud Console.
@@ -156,4 +182,5 @@ Does **not** protect against:
 - Someone who controls your Firebase project and **deploys modified JS**.
   Guard your Google account with 2FA.
 - A weak vault passphrase. An attacker with the ciphertext can try guesses offline. Use 4 or more random words.
-- Metadata: the number of notes, their timestamps, and their approximate sizes are visible to the server.
+- Metadata: the number of notes, when they were written, and their approximate sizes are visible to the server.
+- An unlocked phone in someone else's hands while the vault is unlocked (auto-lock limits the window).

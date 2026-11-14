@@ -93,12 +93,21 @@ export async function enableBio({ uid, email, dek }) {
       extensions: { prf: { eval: { first: salt } } },
     },
   });
+  const orphanHint = ' A passkey named “Vault Notes” was created; you can delete it from your password manager.';
   const ext = cred.getClientExtensionResults?.() || {};
   if (ext.prf && ext.prf.enabled === false) {
-    throw fail('prf-unsupported', 'This device’s passkeys can’t be used for unlocking (no PRF support). A passkey was created — you can delete “Vault Notes” from your password manager.');
+    throw fail('prf-unsupported', `This device’s passkeys can’t be used for unlocking (no PRF support).${orphanHint}`);
   }
   // Some platforms return the PRF output at creation; others need one assertion.
-  const out = ext.prf?.results?.first || (await prfFromPasskey(cred.rawId, salt));
+  let out = ext.prf?.results?.first;
+  if (!out) {
+    try {
+      out = await prfFromPasskey(cred.rawId, salt);
+    } catch (err) {
+      if (err.code === 'prf-unsupported') err.message += orphanHint;
+      throw err;
+    }
+  }
   const kek = await kekFromPrf(out, salt);
   const iv = rand(12);
   const wrapped = await crypto.subtle.wrapKey('raw', dek, kek, { name: 'AES-GCM', iv, additionalData: aad(uid) });

@@ -347,33 +347,34 @@ export function createSearch(hooks) {
     st.revealed = null;
   }
 
+  /**
+   * Re-highlight matches in the open note and rebuild the match list used by the
+   * find bar. `keep` preserves the current match index; `scroll` scrolls to it.
+   */
   function refreshNote({ keep = true, scroll = false } = {}) {
     const prevIndex = st.nav.index;
     clearHighlights();
     unreveal();
     st.nav = { items: [], index: 0 };
     const n = hooks.current();
-    const view = hooks.view();
     if (!n || !st.re || !st.query) {
       updateFindBar();
       return;
     }
-    // editor mirror (edit view); the app keeps its text in sync with the textarea
-    if (view !== 'preview') {
+    if (hooks.view() === 'edit') {
+      // Edit mode: ranges on the mirror layer behind the textarea (the app keeps
+      // the mirror's text identical to the textarea's).
       if (mirror.textContent !== `${n.body}\n`) mirror.textContent = `${n.body}\n`;
       const node = mirror.firstChild;
-      const hits = findHits(st.re, n.body, opts.scope);
-      const ranges = hits.map(([s, e]) => {
-        const r = new Range();
-        r.setStart(node, s);
-        r.setEnd(node, e);
-        return r;
+      st.nav.items = findHits(st.re, n.body, opts.scope).map(([s, e]) => {
+        const range = new Range();
+        range.setStart(node, s);
+        range.setEnd(node, e);
+        return { range, kind: 'editor' };
       });
-      if (HL_OK) for (const r of ranges) hl['vn-ed-match'].add(r);
-      if (view === 'edit') st.nav.items = ranges.map((range) => ({ range, kind: 'editor' }));
-    }
-    // rendered preview (split & preview views)
-    if (view !== 'edit') {
+      if (HL_OK) for (const it of st.nav.items) hl['vn-ed-match'].add(it.range);
+    } else {
+      // View mode: map matches onto the rendered Markdown.
       const { text, segs } = collectPreview(preview);
       const items = [];
       for (const run of previewRuns(segs, opts.scope)) {

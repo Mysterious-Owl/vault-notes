@@ -1,3 +1,14 @@
+// Vault Notes — app controller.
+//
+// Screens: loading → auth → verify-email → vault (unlock / create) → app (home grid).
+// The note editor is a <dialog> on top of the home grid (view = rendered Markdown,
+// edit = textarea). All note content is encrypted/decrypted in this tab (crypto.js);
+// Firestore only ever receives ciphertext.
+//
+// Sections below: preferences & state · boot · email action links · routing · auth ·
+// vault (unlock / fingerprint / lock) · sync · saving · home grid · note dialog ·
+// Markdown toolbar · export · dialogs · auto-lock · app wiring · import · settings.
+
 import './styles.css';
 import {
   onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword,
@@ -50,13 +61,14 @@ const S = {
   lastActivity: Date.now(),
   idleTimer: null,
   failedUnlocks: 0,
-  pendingAuthMsg: null,
-  autoBio: false,
+  pendingAuthMsg: null, // message to show on the sign-in screen after a forced sign-out
+  inAction: false,      // an email-link screen (verify / reset) is showing
+  autoBio: false,       // prompt for fingerprint as soon as the unlock screen appears
+  locking: false,       // a lock() is in progress (guards against double-locking)
   listRaf: 0,
   listTimer: null,
-  previewRaf: 0,
-  mode: 'view',        // open note: 'view' (rendered) or 'edit'
-  openSnapshot: null,  // content when the note was opened (for Undo)
+  mode: 'view',         // open note: 'view' (rendered) or 'edit'
+  openSnapshot: null,   // content when the note was opened (for Undo)
 };
 
 // ---------- boot ----------
@@ -199,16 +211,21 @@ function msg(el, text, kind = 'error') {
   el.dataset.kind = kind;
 }
 
+/** Disable a button and show a progress label; the button's text is its last child (after any icon). */
 function busy(btn, on, label) {
+  const text = btn.lastChild;
   if (on) {
-    btn.dataset.label = btn.textContent;
+    if (!('label' in btn.dataset)) btn.dataset.label = text.textContent;
     btn.disabled = true;
     btn.classList.add('busy');
-    if (label) btn.lastChild.textContent = label;
+    if (label) text.textContent = label;
   } else {
     btn.disabled = false;
     btn.classList.remove('busy');
-    if (btn.dataset.label && label) btn.lastChild.textContent = btn.dataset.label;
+    if ('label' in btn.dataset) {
+      text.textContent = btn.dataset.label;
+      delete btn.dataset.label;
+    }
   }
 }
 
@@ -548,10 +565,21 @@ function enterApp(key) {
   startIdle();
 }
 
+/**
+ * Lock: flush pending saves (briefly), then forget the key, stop sync and wipe every
+ * piece of decrypted content from memory and the DOM. `silent` skips the unlock screen
+ * (used when signing out).
+ */
 async function lock(message, silent = false) {
-  if (!S.key) return;
-  saveNow();
-  await Promise.race([S.saveChain, sleep(2500)]);
+  if (!S.key || S.locking) return;
+  S.locking = true;
+  try {
+    saveNow();
+    await Promise.race([S.saveChain, sleep(2500)]);
+  } finally {
+    S.locking = false;
+  }
+  if (!S.key) return; // locked meanwhile (e.g. signed out)
   S.epoch++;
   S.unsub?.();
   S.unsub = null;
@@ -897,14 +925,15 @@ function keepCaretVisible() {
   else if (rect.top < box.top + 8) sc.scrollTop -= box.top - rect.top + 40;
 }
 
-function setMode(mode) {
+/** Switch the open note between 'view' (rendered Markdown) and 'edit' (textarea). */
+function setMode(mode, { render = true } = {}) {
   S.mode = mode === 'edit' ? 'edit' : 'view';
   $('#panes').dataset.view = S.mode === 'edit' ? 'edit' : 'preview';
   $('#dlg-note').dataset.mode = S.mode;
   const btn = $('#btn-mode');
   btn.replaceChildren(icon(S.mode === 'edit' ? 'eye' : 'pen'), S.mode === 'edit' ? 'View' : 'Edit');
   $('#toolbar').hidden = S.mode !== 'edit';
-  renderPreview();
+  if (render) renderPreview();
 }
 
 function openNote(id, mode = 'view') {
@@ -916,8 +945,8 @@ function openNote(id, mode = 'view') {
   S.dirty = false;
   S.openSnapshot = { title: n.title, body: n.body, pinned: n.pinned };
   const dlg = $('#dlg-note');
-  fillEditor(false);
-  setMode(mode);
+  setMode(mode, { render: false });
+  fillEditor(false); // renders the preview once for the chosen mode
   if (!dlg.open) dlg.showModal();
   $('#note-scroll').scrollTop = 0;
   setStatus(n.unsaved ? 'empty' : 'saved');
@@ -1110,6 +1139,7 @@ function deleteCurrent() {
   S.currentId = null;
   $('#dlg-note').close();
   resetEditor();
+  search?.refreshNote(); // clear highlights/find bar of the closed note
   if (n.unsaved) { S.notes.delete(id); renderList(); return; }
   removeNote(id);
 }

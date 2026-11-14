@@ -23,7 +23,9 @@ so Firebase only ever stores ciphertext. See [PLAN.md](PLAN.md) for the design a
 cd q:\Scripts\notes
 copy .env.example .env.local      # then fill in the 4 VITE_FIREBASE_* values
 ```
-Edit `.firebaserc` and replace `YOUR_FIREBASE_PROJECT_ID` with your project ID.
+Edit `.firebaserc` so `"default"` is your project ID (this repo is set up for `vault-notes-6b4f98`).
+`firebase.json` also enables the Email/Password provider (`firebase deploy --only auth`) and puts
+Firestore in `asia-south1`. Change the location before the first deploy if you're elsewhere.
 
 ### 3. Run locally (optional)
 ```powershell
@@ -106,6 +108,9 @@ decrypts a copy of your vault key that is stored **only on that device**. Your p
 stored, and the server still only sees ciphertext. That device stays signed in to your account
 (other devices keep session-only sign-in). Turn it off any time in Settings.
 
+**Updates:** there's no service worker, so the installed app always loads the latest deployed
+version when it starts. If it's open in the background, swipe it away and reopen to update.
+
 Markdown supported: headings, **bold**, *italic*, ~~strike~~, `inline code`, fenced code blocks,
 bullet/numbered/task lists (nested), quotes, links, horizontal rules. Images are intentionally
 **not** supported, so nothing in a note can load external content.
@@ -121,11 +126,15 @@ independently of this app.
   The session key is **non-extractable**.
 - **Firestore rules**: owner-only, verified email, password provider, strict schema, server timestamps.
   Passphrase changes require a login within the last 10 minutes. Default deny.
-- **Hosting headers**: strict CSP (`script-src 'self'`, no inline code, connections only to Firebase, Trusted Types),
-  HSTS preload, no framing, no referrer, locked Permissions-Policy, COOP/CORP.
-- **App**: no `innerHTML` anywhere (the Markdown is rendered to DOM nodes), session-only login,
-  memory-only Firestore cache, spellcheck off (cloud spellcheckers can't see notes), auto-lock,
-  clipboard auto-clear, and plaintext exports must be confirmed.
+- **Hosting headers**: strict CSP (`script-src 'self'`, no inline code, connections only to Firebase,
+  `worker-src 'self'`, Trusted Types), HSTS preload, no framing, no referrer, COOP/CORP, and a
+  Permissions-Policy that disables everything except WebAuthn (for fingerprint unlock).
+- **App**: no `innerHTML` anywhere (the Markdown is rendered to DOM nodes), session-only login
+  (except devices with fingerprint unlock), memory-only Firestore cache, spellcheck off (cloud
+  spellcheckers can't see notes), auto-lock, clipboard auto-clear, search in a time-limited worker,
+  no stored search terms, and plaintext exports must be confirmed.
+- **Fingerprint unlock**: WebAuthn passkey + PRF; the vault key is wrapped by a passkey-derived key
+  and stored only on that device. The passphrase is never stored.
 
 **Not covered:** a compromised device or malicious browser extension, a weak passphrase,
 or someone who takes over your Google/Firebase account and deploys modified code.
@@ -134,18 +143,24 @@ Use a clean browser profile with no extensions for this site if you store card n
 ## Project layout
 
 ```
-index.html            app shell (no inline JS/CSS)
-src/main.js           app logic
-src/crypto.js         encryption
-src/markdown.js       safe Markdown renderer
-src/firebase.js       Firebase init
-src/util.js, icons.js helpers
-src/styles.css        UI
-firestore.rules       server-side security
-firebase.json         hosting + security headers
+index.html               app shell: all screens and dialogs (no inline JS/CSS)
+src/main.js              app controller (auth, vault, home grid, note dialog, sync, settings)
+src/crypto.js            encryption (PBKDF2 → AES-GCM key wrapping, note encryption)
+src/biometric.js         fingerprint unlock (WebAuthn passkey + PRF)
+src/search.js            search UI, highlights, match navigation
+src/searchcore.js        matching helpers shared with the worker
+src/search.worker.js     search worker (killed after 1.5 s)
+src/markdown.js          safe Markdown renderer (DOM nodes, no HTML parsing)
+src/importer.js          OnePlus Notes CSV/TSV import
+src/firebase.js          Firebase init
+src/util.js, icons.js    helpers, SVG icons
+src/styles.css           UI
+public/                  favicon, PWA manifest + icons
+firestore.rules          server-side security
+firebase.json            hosting, security headers, auth provider, Firestore location
 ```
 
 ## Roadmap
 
-See [PLAN.md](PLAN.md#8-roadmap--later): import/restore, tags, Argon2id, recovery key, PWA, and
-an Android app via Capacitor (reusing this code).
+See [PLAN.md](PLAN.md#8-roadmap--later): restore from encrypted backup, tags, Argon2id,
+recovery key, optional offline mode.
