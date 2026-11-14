@@ -323,6 +323,19 @@ input:focus, select:focus { outline: none; border-color: var(--accent); box-shad
 .home-foot .icon { width: 14px; height: 14px; color: var(--ok); }
 .dot { opacity: .5; }
 
+/* floating "new note" button — fixed, so it stays visible while scrolling */
+.fab {
+  position: fixed; right: max(24px, env(safe-area-inset-right)); bottom: max(24px, env(safe-area-inset-bottom)); z-index: 20;
+  display: grid; place-items: center; width: 58px; height: 58px; border-radius: 18px; border: 0;
+  background: linear-gradient(135deg, #8b9bff, var(--accent-strong)); color: #fff;
+  box-shadow: 0 12px 28px -8px rgba(70, 85, 240, .65), 0 2px 6px rgba(0, 0, 0, .3);
+  transition: transform .15s, box-shadow .15s;
+}
+.fab .icon { width: 26px; height: 26px; stroke-width: 2.4; }
+.fab:hover { transform: translateY(-2px); box-shadow: 0 16px 32px -8px rgba(70, 85, 240, .75), 0 2px 6px rgba(0, 0, 0, .3); }
+.fab:active { transform: scale(.96); }
+.home { padding-bottom: 104px; } /* room so the FAB never covers the last cards */
+
 /* ---------- note dialog ---------- */
 .note-dialog {
   width: min(780px, calc(100vw - 32px)); max-width: none; max-height: calc(100dvh - 72px);
@@ -474,6 +487,11 @@ input:focus, select:focus { outline: none; border-color: var(--accent); box-shad
 .set-section:first-of-type { border-top: 0; }
 .set-section p { margin: 0; }
 
+/* ---------- fingerprint unlock ---------- */
+.or-sep { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 0.8rem; }
+.or-sep::before, .or-sep::after { content: ""; flex: 1; height: 1px; background: var(--border); }
+#btn-bio-unlock .icon { width: 20px; height: 20px; }
+
 /* ---------- import ---------- */
 .small-text { font-size: 0.86rem; }
 .small-text code { font: 0.8rem var(--mono); background: var(--surface-3); padding: 1px 5px; border-radius: 5px; }
@@ -527,8 +545,12 @@ input:focus, select:focus { outline: none; border-color: var(--accent); box-shad
   .topbar { gap: 8px; padding: 8px 10px; }
   .brand-name { display: none; }
   .search input { height: 42px; padding-right: 92px; }
-  .home { padding: 14px 12px 28px; }
+  .home { padding: 14px 12px 96px; }
+  .fab { right: 16px; bottom: 16px; width: 56px; height: 56px; }
   .masonry, .mcol { gap: 10px; }
+  .card-note { padding: 12px 12px 8px; border-radius: 12px; }
+  .cn-title { font-size: 0.95rem; }
+  .cn-body { font-size: 0.86rem; max-height: 260px; }
   .composer { margin-bottom: 22px; }
   .note-dialog { width: 100vw; height: 100dvh; max-height: none; border-radius: 0; border: 0; margin: 0; }
   .nd-head { padding: 10px 8px 2px 16px; }

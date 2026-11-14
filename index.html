@@ -9,6 +9,12 @@
   <meta name="robots" content="noindex, nofollow">
   <title>Vault Notes</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Vault Notes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <script type="module" src="/src/main.js"></script>
 </head>
 <body>
@@ -125,6 +131,8 @@
         <div class="hero-icon" data-icon="lock"></div>
         <h2>Unlock your vault</h2>
         <p class="muted">Your notes are decrypted on this device only.</p>
+        <button class="btn primary block" type="button" id="btn-bio-unlock" data-icon="fingerprint" hidden>Unlock with fingerprint</button>
+        <div class="or-sep" id="bio-or" hidden><span>or use your passphrase</span></div>
         <label class="field">Vault passphrase
           <span class="pw"><input type="password" name="passphrase" autocomplete="off" required maxlength="1024" spellcheck="false"><button type="button" class="pw-toggle" aria-label="Show passphrase" data-icon="eye"></button></span>
         </label>
@@ -213,6 +221,7 @@
 
       <footer class="home-foot"><span data-icon="shield"></span><span id="note-count">0 notes</span><span class="dot">·</span>End-to-end encrypted</footer>
     </main>
+    <button type="button" class="fab" id="btn-fab" title="New note (Alt+N)" aria-label="New note" data-icon="plus"></button>
   </section>
 
   <!-- Note dialog: view (rendered) / edit -->
@@ -299,6 +308,19 @@
           <option value="30">30 minutes</option>
         </select>
       </label>
+    </section>
+
+    <section class="set-section" id="set-bio">
+      <h3>Fingerprint unlock</h3>
+      <p class="muted small-text" id="bio-status"></p>
+      <form id="form-bio" class="stack" novalidate>
+        <label class="field">Vault passphrase <span class="muted tiny">(to authorize this device)</span>
+          <input type="password" name="pass" autocomplete="off" required maxlength="1024" spellcheck="false">
+        </label>
+        <button class="btn primary" type="submit" data-icon="fingerprint">Enable on this device</button>
+      </form>
+      <button class="btn ghost danger-text" type="button" id="btn-bio-off" hidden>Turn off on this device</button>
+      <p class="form-msg" id="bio-msg" role="alert"></p>
     </section>
 
     <section class="set-section">

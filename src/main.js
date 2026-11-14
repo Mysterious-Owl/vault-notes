@@ -9,7 +9,8 @@ import {
   doc, getDoc, getDocs, setDoc, updateDoc, deleteDoc, collection,
   query, orderBy, onSnapshot, serverTimestamp,
 } from 'firebase/firestore';
-import { getServices } from './firebase.js';
+import { getServices, setRememberDevice } from './firebase.js';
+import { bioRecord, clearBio, enableBio, unlockWithBio, platformAuthenticatorAvailable } from './biometric.js';
 import { createVault, unlockVault, rewrapVault, encryptJson, decryptJson, noteAad } from './crypto.js';
 import { renderMarkdown, snippet } from './markdown.js';
 import { decodeFile, parseOnePlusExport } from './importer.js';
@@ -50,6 +51,7 @@ const S = {
   idleTimer: null,
   failedUnlocks: 0,
   pendingAuthMsg: null,
+  autoBio: false,
   listRaf: 0,
   listTimer: null,
   previewRaf: 0,
@@ -251,6 +253,7 @@ async function route(user) {
   $('#vault-email').textContent = user.email;
   if (snap.exists()) {
     S.vault = snap.data();
+    S.autoBio = true; // first unlock after opening the app: offer fingerprint immediately
     showVault('unlock');
   } else {
     showVault('setup');
@@ -428,8 +431,42 @@ function wireAuth() {
 function showVault(mode) {
   $('#form-unlock').hidden = mode !== 'unlock';
   $('#form-setup').hidden = mode !== 'setup';
+  const bio = mode === 'unlock' && S.user && !!bioRecord(S.user.uid);
+  $('#btn-bio-unlock').hidden = !bio;
+  $('#bio-or').hidden = !bio;
+  const passBtn = $('#form-unlock [type=submit]');
+  passBtn.classList.toggle('primary', !bio); // one clear primary action
+  passBtn.classList.toggle('ghost', bio);
   showScreen('vault');
-  setTimeout(() => $(mode === 'unlock' ? '#form-unlock [name=passphrase]' : '#form-setup [name=passphrase]').focus(), 50);
+  if (bio && S.autoBio) {
+    // App just opened on a device with fingerprint unlock: prompt right away.
+    S.autoBio = false;
+    setTimeout(() => bioUnlock({ auto: true }), 250);
+  } else if (!bio || window.innerWidth > 720) {
+    setTimeout(() => $(mode === 'unlock' ? '#form-unlock [name=passphrase]' : '#form-setup [name=passphrase]').focus(), 50);
+  }
+}
+
+async function bioUnlock({ auto = false } = {}) {
+  const btn = $('#btn-bio-unlock');
+  if (btn.disabled || !S.user) return;
+  busy(btn, true, 'Waiting for fingerprint…');
+  msg($('#vault-msg'), '');
+  try {
+    const key = await unlockWithBio(S.user.uid);
+    $('#form-unlock').reset();
+    S.failedUnlocks = 0;
+    enterApp(key);
+  } catch (err) {
+    if (err?.name === 'NotAllowedError' || err?.name === 'AbortError') {
+      if (!auto) msg($('#vault-msg'), 'Fingerprint cancelled or not recognized.');
+    } else {
+      console.error(err);
+      msg($('#vault-msg'), err?.message || 'Fingerprint unlock failed. Use your passphrase.');
+    }
+  } finally {
+    busy(btn, false, 'Waiting for fingerprint…');
+  }
 }
 
 function wireVault() {
@@ -495,6 +532,7 @@ function wireVault() {
   });
 
   $('#btn-vault-signout').addEventListener('click', () => signOut(auth));
+  $('#btn-bio-unlock').addEventListener('click', () => bioUnlock());
 }
 
 function enterApp(key) {
@@ -776,7 +814,11 @@ function cardFor(n, filtering) {
 function columnCount(container) {
   if (prefs.layout === 'list') return 1;
   const w = container.clientWidth || $('#home').clientWidth;
-  return Math.max(1, Math.floor((w + CARD_GAP) / (CARD_MIN + CARD_GAP)));
+  // Phones get narrower cards so "grid" means 2 columns there (otherwise grid == list).
+  const narrow = window.innerWidth <= 720;
+  const min = narrow ? 140 : CARD_MIN;
+  const gap = narrow ? 10 : CARD_GAP;
+  return Math.max(1, Math.floor((w + gap) / (min + gap)));
 }
 
 /** Masonry: place each card in the currently shortest column (keeps row-ish reading order). */
@@ -1293,6 +1335,7 @@ function wireApp() {
   $('#btn-lock').addEventListener('click', () => lock());
   $('#btn-layout').addEventListener('click', () => setLayout(prefs.layout === 'list' ? 'grid' : 'list'));
   $('#btn-compose').addEventListener('click', () => newNote());
+  $('#btn-fab').addEventListener('click', () => newNote());
   $('#btn-compose-list').addEventListener('click', () => newNote('- [ ] '));
 
   // cards: single click = view, double click = edit
@@ -1573,7 +1616,66 @@ function wireSettings() {
     $('#set-autolock').value = String(prefs.autolock);
     $('#form-passphrase').reset();
     msg($('#passphrase-msg'), '');
+    renderBioSettings();
     dlg.showModal();
+  });
+
+  // ----- fingerprint unlock (this device only) -----
+  async function renderBioSettings() {
+    const status = $('#bio-status');
+    const form = $('#form-bio');
+    const off = $('#btn-bio-off');
+    form.reset();
+    msg($('#bio-msg'), '');
+    const enabled = !!(S.user && bioRecord(S.user.uid));
+    off.hidden = !enabled;
+    form.hidden = true;
+    if (enabled) {
+      status.textContent = 'On for this device. Unlock with your fingerprint; this device stays signed in. Your passphrase still works everywhere.';
+      return;
+    }
+    if (!(await platformAuthenticatorAvailable())) {
+      status.textContent = 'Not available here: this browser/device has no fingerprint, face or screen-lock authenticator. Try it on your phone (Chrome on Android or Safari on iPhone).';
+      return;
+    }
+    status.textContent = 'Unlock with your fingerprint or face instead of typing your passphrase — on this device only. The device will stay signed in to your account; notes stay encrypted until your fingerprint unlocks them.';
+    form.hidden = false;
+  }
+
+  $('#form-bio').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const f = e.currentTarget;
+    const m = $('#bio-msg');
+    if (!f.pass.value) return msg(m, 'Enter your vault passphrase.');
+    const btn = f.querySelector('[type=submit]');
+    busy(btn, true, 'Follow the prompt…');
+    msg(m, '');
+    try {
+      let dek;
+      try {
+        dek = await unlockVault(f.pass.value, S.vault, S.user.uid, true); // extractable, only for wrapping
+      } catch {
+        return msg(m, 'Incorrect vault passphrase.');
+      }
+      await enableBio({ uid: S.user.uid, email: S.user.email, dek });
+      await setRememberDevice(true);
+      f.reset();
+      await renderBioSettings();
+      msg(m, 'Fingerprint unlock is on for this device.', 'ok');
+    } catch (err) {
+      console.error(err);
+      clearBio(S.user.uid);
+      msg(m, err?.name === 'NotAllowedError' ? 'Cancelled.' : (err?.message || 'Could not set up fingerprint unlock.'));
+    } finally {
+      busy(btn, false, 'Follow the prompt…');
+    }
+  });
+
+  $('#btn-bio-off').addEventListener('click', async () => {
+    clearBio(S.user.uid);
+    await setRememberDevice(false).catch(console.error);
+    await renderBioSettings();
+    msg($('#bio-msg'), 'Turned off. You can also delete the “Vault Notes” passkey from your password manager.', 'ok');
   });
   $('#settings-close').addEventListener('click', () => dlg.close());
   dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); });

@@ -94,6 +94,18 @@ Type in the search bar (<kbd>Alt</kbd>+<kbd>S</kbd>). Cards are filtered as you 
 Search runs in a background worker that is stopped after 1.5 s, so a runaway pattern such as
 `(a+)+$` can't freeze the app. Search terms are never stored.
 
+### Phone app (PWA) & fingerprint unlock
+
+1. On your phone, open the site in **Chrome** (Android) or **Safari** (iPhone).
+2. Install it: Chrome menu → **Install app** / **Add to Home screen** (Safari: Share → **Add to Home Screen**).
+3. Open it, sign in, unlock, then **Settings → Fingerprint unlock → Enable on this device** (enter your passphrase once and touch the sensor).
+
+From then on the app opens straight to a fingerprint prompt. How it works: a passkey on the phone
+(WebAuthn + PRF extension) produces a secret only after biometric verification; that secret
+decrypts a copy of your vault key that is stored **only on that device**. Your passphrase is never
+stored, and the server still only sees ciphertext. That device stays signed in to your account
+(other devices keep session-only sign-in). Turn it off any time in Settings.
+
 Markdown supported: headings, **bold**, *italic*, ~~strike~~, `inline code`, fenced code blocks,
 bullet/numbered/task lists (nested), quotes, links, horizontal rules. Images are intentionally
 **not** supported, so nothing in a note can load external content.

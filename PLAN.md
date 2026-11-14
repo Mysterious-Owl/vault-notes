@@ -110,7 +110,7 @@ note {title, body, pinned} ──pad to 256 B──AES-256-GCM(DEK, random 96-bi
 - [ ] Argon2id KDF (WASM, self-hosted) as an option alongside PBKDF2
 - [ ] Recovery key (a second wrap of the DEK, printed once)
 - [ ] TOTP MFA (needs the Identity Platform upgrade; check the free-tier terms)
-- [ ] PWA (installable, offline shell)
+- [x] PWA (installable) + fingerprint unlock via passkeys (WebAuthn PRF), per device
 - [ ] Android app with **Capacitor**, wrapping this same codebase, plus biometric unlock
 - [ ] Optional App Check (would need a reCAPTCHA script, which loosens the CSP)
 
