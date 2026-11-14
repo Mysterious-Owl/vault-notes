@@ -299,6 +299,14 @@
     </section>
 
     <section class="set-section">
+      <h3>Import</h3>
+      <p class="muted small-text">One-time import from <strong>OnePlus Notes</strong> (CSV or tab-separated export with <code>title</code>, <code>rich_content</code>, <code>created</code>, <code>modified</code> columns). The file is read on this device and every note is encrypted before upload.</p>
+      <label class="btn ghost file-btn" data-icon="upload">Choose export file…
+        <input type="file" id="import-file" accept=".csv,.tsv,.txt,text/csv,text/tab-separated-values,text/plain">
+      </label>
+    </section>
+
+    <section class="set-section">
       <h3>Account</h3>
       <p class="muted">Signed in as <strong id="set-email"></strong></p>
       <div class="row gap wrap">
@@ -316,6 +324,22 @@
         <li><span data-icon="check"></span>Locking wipes the key and all decrypted notes from memory.</li>
       </ul>
     </section>
+  </dialog>
+
+  <!-- Import preview dialog -->
+  <dialog id="dlg-import" class="dialog wide" aria-labelledby="import-title">
+    <div class="dialog-head">
+      <h2 id="import-title">Import notes</h2>
+      <button class="icon-btn" type="button" id="import-close" aria-label="Close" data-icon="x"></button>
+    </div>
+    <p id="import-summary" class="muted"></p>
+    <label class="check import-all"><input type="checkbox" id="import-all" checked> <span id="import-all-label">Select all</span></label>
+    <ul id="import-list" class="import-list"></ul>
+    <div class="import-progress" id="import-progress" hidden><div class="meter-bar"><span id="import-bar"></span></div><span id="import-progress-text" class="tiny muted"></span></div>
+    <div class="row gap end">
+      <button class="btn ghost" type="button" id="import-cancel">Cancel</button>
+      <button class="btn primary" type="button" id="import-go">Import</button>
+    </div>
   </dialog>
 
   <div id="toasts" class="toasts" aria-live="polite"></div>

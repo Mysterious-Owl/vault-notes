@@ -12,6 +12,7 @@ import {
 import { getServices } from './firebase.js';
 import { createVault, unlockVault, rewrapVault, encryptJson, decryptJson, noteAad } from './crypto.js';
 import { renderMarkdown, snippet } from './markdown.js';
+import { decodeFile, parseOnePlusExport } from './importer.js';
 import { $, $$, h, sleep, toast, copySensitive, strength, bindMeter, fmtDate, fmtFull, download, slug, today } from './util.js';
 import { icon, mountIcons } from './icons.js';
 
@@ -68,6 +69,7 @@ function main() {
   wireVault();
   wireApp();
   wireSettings();
+  wireImport();
   const action = readActionLink();
   if (action) handleAction(action).catch(fatal);
   onAuthStateChanged(auth, (user) => route(user).catch(fatal));
@@ -555,7 +557,8 @@ async function applyChanges(changes, epoch, key, uid) {
     }
     const ts = { createdAt: toDate(c.data.createdAt), updatedAt: toDate(c.data.updatedAt) };
     const existing = S.notes.get(c.id);
-    if (c.pending && existing) { Object.assign(existing, ts); continue; }
+    // Our own in-flight write: local copy (incl. its dates) is authoritative.
+    if (c.pending && existing) continue;
 
     let plain;
     try {
@@ -569,16 +572,22 @@ async function applyChanges(changes, epoch, key, uid) {
 
     const isCurrent = S.currentId === c.id;
     // Local edits (unsaved or still being written) always win over older snapshots.
-    if (isCurrent && (S.dirty || S.pending > 0) && existing) { Object.assign(existing, ts); continue; }
+    if (isCurrent && (S.dirty || S.pending > 0) && existing) continue;
 
+    // Dates live inside the encrypted payload (keeps imported dates; hides real
+    // edit times from the server). Older notes fall back to server timestamps.
+    const validMs = (v) => Number.isFinite(v) && v > 0;
     const next = {
       title: typeof plain.title === 'string' ? plain.title : '',
       body: typeof plain.body === 'string' ? plain.body : '',
       pinned: !!plain.pinned,
+      src: typeof plain.src === 'string' ? plain.src : undefined,
+      createdAt: validMs(plain.created) ? new Date(plain.created) : ts.createdAt,
+      updatedAt: validMs(plain.modified) ? new Date(plain.modified) : ts.updatedAt,
     };
     const note = existing || { id: c.id };
     const changed = !existing || note.title !== next.title || note.body !== next.body || note.pinned !== next.pinned;
-    Object.assign(note, ts, next, { broken: false });
+    Object.assign(note, next, { broken: false });
     S.notes.set(c.id, note);
     if (isCurrent && changed) refreshCurrent = true;
   }
@@ -589,7 +598,17 @@ async function applyChanges(changes, epoch, key, uid) {
 }
 
 // ---------- saving ----------
-const payloadOf = (n) => ({ title: n.title, body: n.body, pinned: !!n.pinned });
+const payloadOf = (n) => {
+  const p = {
+    title: n.title,
+    body: n.body,
+    pinned: !!n.pinned,
+    created: n.createdAt.getTime(),
+    modified: n.updatedAt.getTime(),
+  };
+  if (n.src) p.src = n.src;
+  return p;
+};
 
 function queueWrite(id, payload, create) {
   const key = S.key;
@@ -997,7 +1016,7 @@ async function doExport(kind) {
         scheme: {
           kek: 'PBKDF2-SHA256(passphrase.normalize("NFKC"), salt, iter) -> AES-256',
           dek: 'AES-256-GCM unwrap(wrappedKey, iv=wrapIv, aad="vault-notes:vault:v1:{uid}")',
-          notes: 'AES-256-GCM decrypt(ct, iv, aad="vault-notes:note:v1:{uid}:{id}") -> JSON {title, body, pinned} (space-padded)',
+          notes: 'AES-256-GCM decrypt(ct, iv, aad="vault-notes:note:v1:{uid}:{id}") -> JSON {title, body, pinned, created, modified (epoch ms), src?} (space-padded)',
         },
         notes: snap.docs.map((d) => {
           const x = d.data();
@@ -1180,6 +1199,135 @@ function wireApp() {
 function renderListTimesOnly() {
   if (document.activeElement?.closest?.('#note-list')) return;
   scheduleList();
+}
+
+// ---------- import (OnePlus Notes export) ----------
+const MAX_IMPORT_BYTES = 25 * 1024 * 1024;
+const MAX_BODY_CHARS = 500_000;
+
+function wireImport() {
+  const dlg = $('#dlg-import');
+  const list = $('#import-list');
+  const all = $('#import-all');
+  const go = $('#import-go');
+  let items = [];
+  let running = false;
+
+  const selected = () => items.filter((it) => it.checked);
+  const refresh = () => {
+    const n = selected().length;
+    go.textContent = n ? `Import ${n} note${n === 1 ? '' : 's'}` : 'Import';
+    go.disabled = running || n === 0;
+    all.checked = n > 0 && n === items.length;
+    all.indeterminate = n > 0 && n < items.length;
+  };
+
+  $('#import-file').addEventListener('change', async (e) => {
+    const input = e.currentTarget;
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file || !S.key) return;
+    if (file.size > MAX_IMPORT_BYTES) return toast('That file is too large (max 25 MB).', 'error');
+
+    let res;
+    try {
+      res = parseOnePlusExport(decodeFile(await file.arrayBuffer()));
+    } catch (err) {
+      return toast(`Could not read the file: ${err.message}`, 'error', 6000);
+    }
+    if (!res.notes.length) return toast('No notes found in that file.', 'error');
+
+    const known = new Set([...S.notes.values()].map((n) => n.src).filter(Boolean));
+    items = res.notes.map((n) => {
+      const dup = known.has(n.src);
+      const tooBig = n.body.length > MAX_BODY_CHARS;
+      return { ...n, dup, tooBig, checked: !dup && !tooBig };
+    });
+
+    const dupCount = items.filter((i) => i.dup).length;
+    const parts = [`${items.length} note${items.length === 1 ? '' : 's'} found in ${file.name}.`];
+    if (dupCount) parts.push(`${dupCount} already imported (unticked).`);
+    if (res.skippedEmpty) parts.push(`${res.skippedEmpty} empty skipped.`);
+    if (res.approxDates) parts.push(`${res.approxDates} have rounded dates (e.g. 1.79E+12 from Excel), so their times are approximate.`);
+    $('#import-summary').textContent = parts.join(' ');
+
+    list.replaceChildren(...items.map((it) => {
+      const box = h('input', { type: 'checkbox', checked: it.checked, disabled: it.tooBig, 'aria-label': `Import ${it.title || 'note'}` });
+      box.addEventListener('change', () => { it.checked = box.checked; refresh(); });
+      const firstLine = it.body.split('\n')[0];
+      return h('li', { class: it.dup ? 'dup' : '', onclick: (ev) => { if (ev.target !== box && !box.disabled) { box.checked = !box.checked; box.dispatchEvent(new Event('change')); } } },
+        box,
+        h('div', { class: 'il-main' },
+          h('div', { class: 'il-top' },
+            h('span', { class: 'il-title' }, it.title || snippet(firstLine, 80) || 'Untitled'),
+            it.dup ? h('span', { class: 'il-tag' }, 'already imported') : null,
+            it.tooBig ? h('span', { class: 'il-tag' }, 'too large') : null,
+            h('time', { class: 'il-date' }, fmtFull(new Date(it.modified))),
+          ),
+          h('div', { class: 'il-snip' }, snippet(it.title ? it.body : it.body.slice(firstLine.length), 140)),
+        ),
+      );
+    }));
+    $('#import-progress').hidden = true;
+    running = false;
+    refresh();
+    $('#dlg-settings').close();
+    dlg.showModal();
+  });
+
+  all.addEventListener('change', () => {
+    for (const it of items) if (!it.tooBig) it.checked = all.checked;
+    for (const [i, li] of [...list.children].entries()) {
+      const box = li.querySelector('input');
+      if (!items[i].tooBig) box.checked = items[i].checked;
+    }
+    refresh();
+  });
+
+  const close = () => { if (!running) { dlg.close(); items = []; list.replaceChildren(); } };
+  $('#import-close').addEventListener('click', close);
+  $('#import-cancel').addEventListener('click', close);
+  dlg.addEventListener('cancel', (e) => { if (running) e.preventDefault(); else { items = []; list.replaceChildren(); } });
+
+  go.addEventListener('click', async () => {
+    const todo = selected();
+    if (!todo.length || !S.key) return;
+    running = true;
+    refresh();
+    $('#import-cancel').disabled = true;
+    const bar = $('#import-bar');
+    const ptext = $('#import-progress-text');
+    $('#import-progress').hidden = false;
+    let done = 0;
+    let failed = 0;
+    const tick = () => {
+      bar.style.width = `${Math.round(((done + failed) / todo.length) * 100)}%`;
+      ptext.textContent = `${done + failed} / ${todo.length}${failed ? ` · ${failed} failed` : ''}`;
+    };
+    tick();
+
+    const writes = todo.map((it) => {
+      const id = doc(notesCol()).id;
+      const note = {
+        id, title: it.title, body: it.body, pinned: false, src: it.src,
+        createdAt: new Date(it.created), updatedAt: new Date(it.modified),
+      };
+      S.notes.set(id, note);
+      return queueWrite(id, payloadOf(note), true)
+        .then(() => { done++; tick(); })
+        .catch((err) => { console.error(err); failed++; S.notes.delete(id); tick(); });
+    });
+    renderList();
+    await Promise.allSettled(writes);
+
+    running = false;
+    $('#import-cancel').disabled = false;
+    renderList();
+    dlg.close();
+    items = [];
+    list.replaceChildren();
+    toast(failed ? `Imported ${done} notes; ${failed} failed (check your connection and retry — duplicates are skipped).` : `Imported ${done} notes. All encrypted.`, failed ? 'error' : 'ok', 7000);
+  });
 }
 
 // ---------- settings ----------

@@ -69,6 +69,7 @@ Open `https://<project-id>.web.app`.
 | Lock now | Lock icon or <kbd>Alt</kbd>+<kbd>L</kbd> |
 | Auto-lock | Settings → 1 to 30 minutes of inactivity (default 5) |
 | Export | Download icon → this note `.md`, all `.md`, all `.json`, or **Encrypted backup** |
+| Import old notes | Settings → **Import** → choose the OnePlus Notes CSV/TSV export → review → Import (one-time; re-running skips already-imported notes) |
 | Change passphrase | Settings (needs your account password and the current passphrase) |
 
 Markdown supported: headings, **bold**, *italic*, ~~strike~~, `inline code`, fenced code blocks,

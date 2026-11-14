@@ -414,6 +414,31 @@ input:focus, select:focus { outline: none; border-color: var(--accent); box-shad
 .set-section:first-of-type { border-top: 0; }
 .set-section p { margin: 0; }
 
+/* ---------- import ---------- */
+.small-text { font-size: 0.86rem; }
+.small-text code { font: 0.8rem var(--mono); background: var(--surface-3); padding: 1px 5px; border-radius: 5px; }
+.file-btn { position: relative; align-self: flex-start; overflow: hidden; }
+.file-btn .icon { width: 16px; height: 16px; }
+.file-btn input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.file-btn:focus-within { box-shadow: var(--ring); }
+.import-all { margin: 4px 0 8px; font-weight: 600; color: var(--text); }
+.import-list {
+  list-style: none; margin: 0 0 16px; padding: 4px; max-height: min(52dvh, 460px); overflow-y: auto;
+  border: 1px solid var(--border); border-radius: 12px; background: var(--surface-2);
+}
+.import-list li { display: flex; gap: 10px; align-items: flex-start; padding: 9px 10px; border-radius: 9px; cursor: pointer; }
+.import-list li:hover { background: var(--surface-3); }
+.import-list li.dup { opacity: .55; }
+.import-list input { margin-top: 3px; accent-color: var(--accent); width: 16px; height: 16px; flex: none; }
+.import-list .il-main { min-width: 0; flex: 1; }
+.import-list .il-top { display: flex; gap: 8px; align-items: baseline; }
+.import-list .il-title { flex: 1; font-weight: 600; font-size: 0.9rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.import-list .il-date { font-size: 0.74rem; color: var(--muted); flex: none; }
+.import-list .il-snip { font-size: 0.8rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.import-list .il-tag { font-size: 0.7rem; color: var(--warn); font-weight: 600; }
+.import-progress { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
+.import-progress .meter-bar span { background: var(--accent); }
+
 /* ---------- toasts ---------- */
 .toasts {
   position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); z-index: 100;
