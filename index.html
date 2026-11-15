@@ -261,6 +261,11 @@
       <button type="button" class="icon-btn sm" id="find-next" title="Next match (Alt+↓)" aria-label="Next match" data-icon="down"></button>
     </div>
 
+    <div class="note-info" id="note-info" role="dialog" aria-label="Note info" hidden>
+      <h3>Note info</h3>
+      <dl id="note-info-list"></dl>
+    </div>
+
     <div class="nd-meta">
       <span id="save-status" class="save-status" data-state="saved"><span class="dot-ind"></span><span class="txt">Encrypted · saved</span></span>
       <span id="note-meta" class="note-meta muted" aria-live="polite"><span id="note-stats"></span><span id="note-edited"></span></span>
@@ -270,6 +275,7 @@
       <button class="btn ghost sm" type="button" id="btn-mode" title="Switch view / edit (Alt+P)"></button>
       <button class="icon-btn" type="button" id="btn-undo" title="Undo (Ctrl+Z)" aria-label="Undo" data-icon="undo" disabled></button>
       <button class="icon-btn" type="button" id="btn-redo" title="Redo (Ctrl+Shift+Z / Ctrl+Y)" aria-label="Redo" data-icon="redo" disabled></button>
+      <button class="icon-btn" type="button" id="btn-info" title="Note info" aria-label="Note info" aria-expanded="false" aria-controls="note-info" data-icon="info"></button>
       <button class="icon-btn" type="button" id="btn-export-note" title="Export this note (.md)" aria-label="Export this note" data-icon="download"></button>
       <button class="icon-btn danger" type="button" id="btn-delete" title="Delete note" aria-label="Delete note" data-icon="trash"></button>
       <span class="grow"></span>

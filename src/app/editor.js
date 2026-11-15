@@ -2,7 +2,8 @@
 
 import { doc } from 'firebase/firestore';
 import { renderMarkdown } from '../markdown.js';
-import { $, copySensitive, fmtDate, fmtFull, h, plural, textStats, toast } from '../util.js';
+import { secretSpans } from '../searchcore.js';
+import { $, copySensitive, fmtDate, fmtFull, fmtNum, h, plural, textStats, toast } from '../util.js';
 import { icon } from '../icons.js';
 import { S, search, noteHistory } from './state.js';
 import { notesCol } from './auth.js';
@@ -79,6 +80,8 @@ export function resetEditor() {
   $('#preview').replaceChildren();
   $('#note-stats').replaceChildren();
   $('#note-edited').textContent = '';
+  $('#note-info-list').replaceChildren();
+  toggleInfo(false);
 }
 
 /** Close the dialog: save, or discard/delete the note if it's empty. */
@@ -154,6 +157,54 @@ export function updateMeta() {
   $('#note-stats').replaceChildren(...parts);
   $('#note-edited').textContent = ` · Edited ${fmtDate(n.updatedAt)}`;
   $('#note-meta').title = `Created ${fmtFull(n.createdAt)}\nEdited ${fmtFull(n.updatedAt)}`;
+  if (!$('#note-info').hidden) renderInfo();
+}
+
+// ---------- note info panel (ⓘ) ----------
+const TASK_RE = /^\s*[-*+] \[( |x|X)\]/gm;
+const LINK_RE = /\bhttps?:\/\/[^\s<>()]+/g;
+
+/** Approximate size of the note as stored on the server (padded, encrypted, base64). */
+function encryptedSize(n) {
+  const bytes = new TextEncoder().encode(JSON.stringify(payloadOf(n))).length;
+  const sealed = Math.ceil((bytes + 1) / 256) * 256 + 16; // 256-byte padding + GCM tag
+  return 4 * Math.ceil(sealed / 3);
+}
+
+const fmtSize = (b) => (b < 1024 ? `${b} B` : `${(b / 1024).toFixed(b < 10240 ? 1 : 0)} KB`);
+
+export function renderInfo() {
+  const n = S.notes.get(S.currentId);
+  if (!n) return;
+  const { chars, words } = textStats(n.body);
+  const lines = n.body ? n.body.split('\n').length : 0;
+  const tasks = [...n.body.matchAll(TASK_RE)];
+  const done = tasks.filter((m) => m[1].toLowerCase() === 'x').length;
+  const secrets = secretSpans(n.body).length;
+  const links = (n.body.match(LINK_RE) || []).length;
+  const minutes = Math.max(1, Math.round(words / 220));
+  const rows = [
+    ['Created', `${fmtFull(n.createdAt)} (${fmtDate(n.createdAt)})`],
+    ['Last edited', `${fmtFull(n.updatedAt)} (${fmtDate(n.updatedAt)})`],
+    ['Characters', fmtNum(chars)],
+    ['Words', fmtNum(words)],
+    ['Lines', fmtNum(lines)],
+    ['Reading time', words ? `~${minutes} min` : '—'],
+    ['Checklist', tasks.length ? `${done} of ${tasks.length} done` : '—'],
+    ['Hidden secrets', secrets ? String(secrets) : '—'],
+    ['Links', links ? String(links) : '—'],
+    ['Pinned', n.pinned ? 'Yes' : 'No'],
+    ['Stored', n.unsaved ? 'Not saved yet (empty notes aren’t saved)' : `≈ ${fmtSize(encryptedSize(n))}, encrypted`],
+  ];
+  $('#note-info-list').replaceChildren(...rows.flatMap(([k, v]) => [h('dt', null, k), h('dd', null, v)]));
+}
+
+export function toggleInfo(show = $('#note-info').hidden) {
+  const panel = $('#note-info');
+  panel.hidden = !show;
+  $('#btn-info').setAttribute('aria-expanded', String(show));
+  $('#btn-info').classList.toggle('on', show);
+  if (show) renderInfo();
 }
 
 export function scheduleMeta() {

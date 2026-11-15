@@ -75,6 +75,7 @@ The home page shows all notes as cards (Pinned first, then Others). Grid / list 
 | Bold / italic / link | <kbd>Ctrl</kbd>+<kbd>B</kbd> / <kbd>Ctrl</kbd>+<kbd>I</kbd> / <kbd>Alt</kbd>+<kbd>K</kbd> |
 | Undo / redo | <kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd> or <kbd>Ctrl</kbd>+<kbd>Y</kbd>, or the ↶ ↷ buttons. Covers typing, formatting, ticked checkboxes and title changes. History lives in memory for this session only (never stored, never synced) and is wiped on lock |
 | Character / word count | Footer of the open note; select text to also see the selection's count |
+| Note info | ⓘ in the note's footer: created, last edited, characters, words, lines, reading time, checklist progress, hidden secrets, links, pinned, encrypted size |
 | Auto-lock | Settings → 1 to 30 minutes of inactivity (default 5) |
 | Export | Download icon in a note (that note as `.md`), or Settings → **Export & backup** (all `.md`, all `.json`, **Encrypted backup**) |
 | Change passphrase | Settings (needs your account password and the current passphrase) |

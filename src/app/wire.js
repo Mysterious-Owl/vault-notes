@@ -5,7 +5,7 @@ import { S, prefs, search } from './state.js';
 import { lock } from './vault.js';
 import { saveNow, setStatus } from './store.js';
 import { columnCount, renderList, scheduleList, setLayout } from './grid.js';
-import { closeNote, deleteCurrent, editAtPoint, keepCaretVisible, markDirty, newNote, openNote, recordHistory, scheduleMeta, setMode, syncMirror, undoRedo, updateMeta } from './editor.js';
+import { closeNote, deleteCurrent, editAtPoint, keepCaretVisible, markDirty, newNote, openNote, recordHistory, scheduleMeta, setMode, syncMirror, toggleInfo, undoRedo, updateMeta } from './editor.js';
 import { applyMd, handleListEnter, insertText } from './mdtools.js';
 import { doExport } from './export.js';
 
@@ -48,7 +48,16 @@ export function wireApp() {
     setMode(S.mode === 'edit' ? 'view' : 'edit');
     if (S.mode === 'edit') $('#note-body').focus();
   });
-  dlg.addEventListener('cancel', (e) => { e.preventDefault(); closeNote(); }); // Esc
+  // ⓘ info panel: the button toggles it; a click elsewhere in the note or Esc closes it first
+  $('#btn-info').addEventListener('click', (e) => { e.stopPropagation(); toggleInfo(); });
+  $('#note-info').addEventListener('click', (e) => e.stopPropagation());
+  dlg.addEventListener('click', () => { if (!$('#note-info').hidden) toggleInfo(false); });
+
+  dlg.addEventListener('cancel', (e) => { // Esc
+    e.preventDefault();
+    if (!$('#note-info').hidden) toggleInfo(false);
+    else closeNote();
+  });
   dlg.addEventListener('close', () => { if (S.currentId) closeNote(); });     // closed any other way
   dlg.addEventListener('click', (e) => { if (e.target === dlg) closeNote(); }); // backdrop
   $('#preview').addEventListener('dblclick', (e) => {
@@ -67,6 +76,7 @@ export function wireApp() {
     S.dirty = true;
     saveNow();
     scheduleList();
+    updateMeta(); // refresh the info panel (Pinned)
   });
 
   $('#note-title').addEventListener('input', (e) => {
