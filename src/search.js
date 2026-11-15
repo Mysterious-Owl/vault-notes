@@ -1,4 +1,4 @@
-// Search: plain text / whole word / regex, case toggle, secret scope, highlights,
+// Search: plain text / whole word / regex, case toggle, highlights, clear button,
 // match navigation and copy-all-matches. Inspired by Advanced Regex Search.
 //
 // - Matching across all notes runs in a Web Worker that is terminated after
@@ -10,16 +10,10 @@
 //   what you keep in your vault. Only the toggle settings are remembered.
 
 import workerUrl from './search.worker.js?worker&url';
-import { SCOPES, buildRegex, findHits, secretSpans } from './searchcore.js';
+import { buildRegex, findHits, secretSpans } from './searchcore.js';
 import { $, h, toast } from './util.js';
-import { icon } from './icons.js';
 
 const TIMEOUT_MS = 1500;
-const SCOPE_INFO = {
-  all: { label: 'All text', icon: 'eye', title: 'Searching all text, including ||secrets||. Click to skip secrets (Alt+V)' },
-  outside: { label: 'Skip secrets', icon: 'eyeOff', title: 'Searching outside ||secrets|| only. Click to search secrets only (Alt+V)' },
-  secrets: { label: 'Secrets only', icon: 'key', title: 'Searching inside ||secrets|| only. Click to search all text (Alt+V)' },
-};
 const BLOCKS = 'p,li,h1,h2,h3,h4,h5,h6,blockquote,pre,td,th';
 
 // ---------- worker ----------
@@ -133,7 +127,7 @@ function runInWorker(payload) {
  * run. Stops between notes once TIMEOUT_MS has passed. (A single pathological regex
  * can't be interrupted here — that's what the worker is for.)
  */
-function runOnMainThread({ source, flags, scope, notes }) {
+function runOnMainThread({ source, flags, notes }) {
   let re;
   try {
     re = new RegExp(source, flags);
@@ -145,8 +139,8 @@ function runOnMainThread({ source, flags, scope, notes }) {
   let total = 0;
   let truncated = false;
   for (const n of notes) {
-    const t = findHits(re, n.title, scope, 200);
-    const b = findHits(re, n.body, scope, 2000);
+    const t = findHits(re, n.title, 200);
+    const b = findHits(re, n.body, 2000);
     if (t.length || b.length) { results.push({ id: n.id, t, b }); total += t.length + b.length; }
     if (performance.now() > deadline || total >= 20000) { truncated = true; break; }
   }
@@ -225,26 +219,6 @@ function rangeFor(segs, start, end) {
   return range;
 }
 
-/** Runs of preview text to search for a scope (mirrors searchcore.segmentsFor). */
-function previewRuns(segs, scope) {
-  if (!segs.length) return [];
-  if (scope === 'all') return [{ start: segs[0].start, end: segs[segs.length - 1].end, secretEl: null }];
-  const runs = [];
-  segs.forEach((s, i) => {
-    const want = scope === 'secrets' ? !!s.secretEl : !s.secretEl;
-    if (!want) return;
-    const last = runs[runs.length - 1];
-    // consecutive segments of the same kind (same secret element) form one run
-    if (last && last.secretEl === s.secretEl && last.lastIdx === i - 1) {
-      last.end = s.end;
-      last.lastIdx = i;
-    } else {
-      runs.push({ start: s.start, end: s.end, secretEl: s.secretEl, lastIdx: i });
-    }
-  });
-  return runs;
-}
-
 // ---------- snippet / title rendering with <mark> (DOM built safely) ----------
 const clean = (s) => s.replace(/\s+/g, ' ');
 
@@ -299,7 +273,7 @@ export function createSearch(hooks) {
   const meta = $('#search-meta');
   const topbar = $('#topbar');
   const status = $('#search-status');
-  const scopeBtn = $('#opt-scope');
+  const clearBtn = $('#search-clear');
   const optBtns = { caseSensitive: $('#opt-case'), wholeWord: $('#opt-word'), regex: $('#opt-regex') };
   const findBar = $('#find-bar');
   const findCount = $('#find-count');
@@ -307,8 +281,8 @@ export function createSearch(hooks) {
   const preview = $('#preview');
   const scroller = $('#note-scroll'); // the note dialog's scroll container (editor auto-grows)
 
-  const opts = { regex: false, caseSensitive: false, wholeWord: false, scope: 'all', ...(hooks.prefs.search || {}) };
-  if (!SCOPES.includes(opts.scope)) opts.scope = 'all';
+  const saved = hooks.prefs.search || {};
+  const opts = { regex: !!saved.regex, caseSensitive: !!saved.caseSensitive, wholeWord: !!saved.wholeWord };
 
   const st = {
     query: '',
@@ -333,10 +307,6 @@ export function createSearch(hooks) {
       b.classList.toggle('on', !!opts[k]);
       b.setAttribute('aria-pressed', String(!!opts[k]));
     }
-    const info = SCOPE_INFO[opts.scope];
-    scopeBtn.replaceChildren(icon(info.icon), h('span', null, info.label));
-    scopeBtn.title = info.title;
-    scopeBtn.classList.toggle('on', opts.scope !== 'all');
   }
 
   /** The top bar's search expands (wider + a second line of options) while focused or in use. */
@@ -396,7 +366,7 @@ export function createSearch(hooks) {
     renderStatus();
     const notes = hooks.notes().filter((n) => !n.broken).map((n) => ({ id: n.id, title: n.title, body: n.body }));
     try {
-      const res = await runSearch({ source: built.source, flags: built.flags, scope: opts.scope, notes });
+      const res = await runSearch({ source: built.source, flags: built.flags, notes });
       if (st.query !== input.value) return; // superseded
       st.results = new Map(res.results.map((r) => [r.id, r]));
       st.total = res.total;
@@ -447,7 +417,7 @@ export function createSearch(hooks) {
       // the mirror's text identical to the textarea's).
       if (mirror.textContent !== `${n.body}\n`) mirror.textContent = `${n.body}\n`;
       const node = mirror.firstChild;
-      st.nav.items = findHits(st.re, n.body, opts.scope).map(([s, e]) => {
+      st.nav.items = findHits(st.re, n.body).map(([s, e]) => {
         const range = new Range();
         range.setStart(node, s);
         range.setEnd(node, e);
@@ -458,19 +428,16 @@ export function createSearch(hooks) {
       // View mode: map matches onto the rendered Markdown.
       const { text, segs } = collectPreview(preview);
       const items = [];
-      for (const run of previewRuns(segs, opts.scope)) {
-        const sub = text.slice(run.start, run.end);
-        st.re.lastIndex = 0;
-        let m;
-        while ((m = st.re.exec(sub)) !== null) {
-          if (!m[0].length) { st.re.lastIndex++; continue; }
-          const range = rangeFor(segs, run.start + m.index, run.start + m.index + m[0].length);
-          if (range) {
-            const secretEl = range.startContainer.parentElement?.closest('.secret') || null;
-            items.push({ range, kind: 'preview', secretEl });
-          }
-          if (items.length >= 5000) break;
+      st.re.lastIndex = 0;
+      let m;
+      while ((m = st.re.exec(text)) !== null) {
+        if (!m[0].length) { st.re.lastIndex++; continue; }
+        const range = rangeFor(segs, m.index, m.index + m[0].length);
+        if (range) {
+          const secretEl = range.startContainer.parentElement?.closest('.secret') || null;
+          items.push({ range, kind: 'preview', secretEl });
         }
+        if (items.length >= 5000) break;
       }
       if (HL_OK) for (const it of items) hl['vn-match'].add(it.range);
       st.nav.items = items;
@@ -530,15 +497,17 @@ export function createSearch(hooks) {
     if (st.query) run();
   }
 
-  function cycleScope() {
-    opts.scope = SCOPES[(SCOPES.indexOf(opts.scope) + 1) % SCOPES.length];
-    persist();
-    renderOpts();
-    if (st.query) run();
+  function clearSearch() {
+    input.value = '';
+    clearBtn.hidden = true;
+    run();
   }
 
   // ----- wiring -----
-  input.addEventListener('input', () => schedule(st.query && !input.value ? 0 : 120));
+  input.addEventListener('input', () => {
+    clearBtn.hidden = !input.value;
+    schedule(st.query && !input.value ? 0 : 120);
+  });
   input.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') {
       e.preventDefault();
@@ -552,7 +521,7 @@ export function createSearch(hooks) {
       const next = ids[(i + (e.shiftKey ? -1 : 1) + ids.length) % ids.length] ?? ids[0];
       hooks.open(next);
     } else if (e.key === 'Escape') {
-      if (input.value) { e.preventDefault(); input.value = ''; run(); }
+      if (input.value) { e.preventDefault(); clearSearch(); }
     } else if (e.key === 'ArrowDown') {
       const first = $('.card-note');
       if (first) { e.preventDefault(); first.focus(); }
@@ -564,7 +533,8 @@ export function createSearch(hooks) {
   meta.addEventListener('mousedown', (e) => { if (e.target.closest('button')) e.preventDefault(); });
   box.addEventListener('mousedown', (e) => { if (e.target !== input) { e.preventDefault(); input.focus(); } });
   for (const [k, b] of Object.entries(optBtns)) b.addEventListener('click', () => toggle(k));
-  scopeBtn.addEventListener('click', cycleScope);
+  // ✕ clears the query and keeps the cursor in the box (mousedown above keeps focus)
+  clearBtn.addEventListener('click', () => { clearSearch(); input.focus(); });
   $('#btn-copy-matches').addEventListener('click', copyMatches);
   $('#find-prev').addEventListener('click', () => go(-1));
   $('#find-next').addEventListener('click', () => go(1));
@@ -595,14 +565,13 @@ export function createSearch(hooks) {
     focus() { input.focus(); input.select(); },
     /** Start the search worker in the background (called on unlock) so it's ready before the first search. */
     warm() { ensureWorker(); },
-    clear() { input.value = ''; run(); },
+    clear() { clearSearch(); },
     shortcut(code) {
       switch (code) {
         case 'KeyS': this.focus(); return true;
         case 'KeyI': toggle('caseSensitive'); return true;
         case 'KeyW': toggle('wholeWord'); return true;
         case 'KeyR': toggle('regex'); return true;
-        case 'KeyV': cycleScope(); return true;
         case 'KeyC': copyMatches(); return true;
         case 'ArrowDown': return go(1);
         case 'ArrowUp': return go(-1);
@@ -615,6 +584,7 @@ export function createSearch(hooks) {
       cancelInflight();
       killWorker();
       input.value = '';
+      clearBtn.hidden = true;
       Object.assign(st, { query: '', error: null, slow: false, results: null, total: 0, truncated: false, re: null, nav: { items: [], index: 0 } });
       clearHighlights();
       unreveal();

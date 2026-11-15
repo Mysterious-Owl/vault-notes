@@ -10,7 +10,7 @@ const TOTAL_CAP = 20000;
 self.postMessage({ ready: true });
 
 self.onmessage = (e) => {
-  const { seq, source, flags, scope, notes } = e.data;
+  const { seq, source, flags, notes } = e.data;
   let re;
   try {
     re = new RegExp(source, flags);
@@ -22,8 +22,8 @@ self.onmessage = (e) => {
   let total = 0;
   let truncated = false;
   for (const n of notes) {
-    const t = findHits(re, n.title, scope, TITLE_CAP);
-    const b = findHits(re, n.body, scope, BODY_CAP);
+    const t = findHits(re, n.title, TITLE_CAP);
+    const b = findHits(re, n.body, BODY_CAP);
     if (t.length === TITLE_CAP || b.length === BODY_CAP) truncated = true;
     if (t.length || b.length) {
       results.push({ id: n.id, t, b });

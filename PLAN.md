@@ -118,7 +118,7 @@ DEK ──AES-256-GCM wrap with device KEK──► stored in that device's loca
       empty / whitespace-only notes are never saved
 - [x] Home grid of note cards (masonry; grid or list in Settings); click = view (tick checkboxes),
       double-click = edit; Esc closes a note, Esc on the home page locks
-- [x] Search: plain / whole word / regex, case, secret scope, highlights, match navigation,
+- [x] Search: plain / whole word / regex, case, clear (✕), highlights, match navigation,
       copy matches (worker with 1.5 s timeout); compact bar that expands with an options line
 - [x] Markdown: headings, bold, italic, strikethrough, inline/fenced code, lists, task lists
       (clickable checkboxes), quotes, links, horizontal rules, `||secrets||`

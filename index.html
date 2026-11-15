@@ -173,6 +173,7 @@
           <div class="search" id="search-box">
             <span class="search-icon" data-icon="search"></span>
             <input id="search" type="text" role="searchbox" placeholder="Search" title="Search notes (Alt+S)" autocomplete="off" spellcheck="false" autocapitalize="off" aria-label="Search notes" aria-describedby="search-status">
+            <button type="button" class="search-clear" id="search-clear" title="Clear search (Esc)" aria-label="Clear search" data-icon="x" hidden></button>
           </div>
           <!-- second line: appears when the search bar is open -->
           <div class="search-meta" id="search-meta" hidden>
@@ -181,7 +182,6 @@
               <button type="button" class="opt" id="opt-word" title="Whole word (Alt+W)" aria-label="Whole word" aria-pressed="false"><span class="ww">ab</span></button>
               <button type="button" class="opt" id="opt-regex" title="Regular expression (Alt+R)" aria-label="Regular expression" aria-pressed="false">.*</button>
             </div>
-            <button type="button" class="scope-btn" id="opt-scope" aria-label="Which text to search"></button>
             <span id="search-status" class="search-status" role="status"></span>
             <button type="button" class="icon-btn sm" id="btn-copy-matches" title="Copy all matches (Alt+C) — clipboard clears in 30s" aria-label="Copy all matches" data-icon="copy"></button>
           </div>

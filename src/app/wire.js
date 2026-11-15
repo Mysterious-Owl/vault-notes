@@ -173,7 +173,7 @@ export function wireApp() {
     }
     if (alt && e.code === 'KeyN') { e.preventDefault(); if (!$$('dialog[open]:not(#dlg-note)').length) newNote(); return; }
     if (alt && e.code === 'KeyS' && dlg.open) closeNote(); // leave the note to search
-    // Search: Alt+S focus, Alt+I case, Alt+W word, Alt+R regex, Alt+V secret scope,
+    // Search: Alt+S focus, Alt+I case, Alt+W word, Alt+R regex,
     // Alt+C copy matches, Alt+↓/↑ next/previous match in the open note
     if (alt && search?.shortcut(e.code)) e.preventDefault();
   });

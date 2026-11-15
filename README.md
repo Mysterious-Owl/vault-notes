@@ -88,11 +88,10 @@ Click the search bar (<kbd>Alt</kbd>+<kbd>S</kbd>): it widens and a second line 
 | **Aa** (<kbd>Alt</kbd>+<kbd>I</kbd>) | Match case |
 | **ab** (<kbd>Alt</kbd>+<kbd>W</kbd>) | Whole word |
 | **.\*** (<kbd>Alt</kbd>+<kbd>R</kbd>) | Regular expression (JavaScript syntax, `g`+`m` flags: `^`/`$` match per line). The box turns red on an invalid pattern |
-| Scope pill (<kbd>Alt</kbd>+<kbd>V</kbd>) | **All text** → **Skip secrets** → **Secrets only** (`||…||` values) |
 | Copy icon (<kbd>Alt</kbd>+<kbd>C</kbd>) | Copy every match, one per line (clipboard clears after 30 s) |
 | <kbd>Enter</kbd> / <kbd>Shift</kbd>+<kbd>Enter</kbd> | Open the next / previous matching note |
 | <kbd>Alt</kbd>+<kbd>↓</kbd> / <kbd>Alt</kbd>+<kbd>↑</kbd> | Next / previous match inside the open note (also the arrows in its find bar). Matches in secrets are revealed when you jump to them |
-| <kbd>Esc</kbd> | Clear the search, then leave the box |
+| ✕ / <kbd>Esc</kbd> | Clear the search (Esc again leaves the box) |
 
 Search runs in a background worker that is stopped after 1.5 s, so a runaway pattern such as
 `(a+)+$` can't freeze the app. Search terms are never stored.
