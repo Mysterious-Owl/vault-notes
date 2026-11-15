@@ -87,7 +87,9 @@ DEK ──AES-256-GCM wrap with device KEK──► stored in that device's loca
   (cross-origin isolated: a separate process, no cross-origin embeds), and a
   locked-down `Permissions-Policy` (everything off except WebAuthn for this site).
 - The Firebase SDK is **bundled and self-hosted**, so no third-party scripts load at runtime.
-- `index.html` is never cached. Hashed assets are immutable.
+- `index.html` is never cached. Hashed assets (`/assets/`) are immutable. The search worker lives in
+  `/worker/` with `no-cache`: under COEP a worker must carry the *current* headers, so a cached
+  copy from before a header change must never be reused (it would fail to load).
 
 ## 6. App-level protections
 

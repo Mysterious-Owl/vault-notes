@@ -6,6 +6,9 @@ const TITLE_CAP = 200;
 const BODY_CAP = 2000;
 const TOTAL_CAP = 20000;
 
+// Tell the page we're loaded: search time limits only start counting after this.
+self.postMessage({ ready: true });
+
 self.onmessage = (e) => {
   const { seq, source, flags, scope, notes } = e.data;
   let re;

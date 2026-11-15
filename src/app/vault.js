@@ -131,6 +131,7 @@ export function enterApp(key) {
   renderList();
   startSync();
   startIdle();
+  search?.warm(); // load the search worker now, not on the first search
 }
 
 /**

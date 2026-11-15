@@ -17,6 +17,12 @@ export default defineConfig({
     },
     chunkSizeWarningLimit: 700, // the firebase chunk is ~550 KB (~170 KB gzip)
   },
-  worker: { format: 'es' }, // search worker is loaded as a module worker
+  worker: {
+    format: 'es', // search worker is loaded as a module worker
+    // Workers live in /worker/ (not /assets/), which firebase.json serves with
+    // `Cache-Control: no-cache`: under Cross-Origin-Embedder-Policy a worker needs the
+    // *current* response headers, and an immutable cached copy would keep stale ones.
+    rolldownOptions: { output: { entryFileNames: 'worker/[name]-[hash].js', chunkFileNames: 'worker/[name]-[hash].js' } },
+  },
   server: { port: 5173, strictPort: true },
 });

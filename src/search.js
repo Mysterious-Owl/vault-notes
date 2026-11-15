@@ -22,11 +22,20 @@ const SCOPE_INFO = {
 };
 const BLOCKS = 'p,li,h1,h2,h3,h4,h5,h6,blockquote,pre,td,th';
 
-// ---------- worker (with hard timeout) ----------
+// ---------- worker ----------
+// One long-lived worker. It posts {ready:true} once loaded; until then (and if it
+// can't run at all) searches run on the main thread, so worker start-up time
+// (slow networks, DevTools attaching to workers…) never delays or fails a search.
+// The TIMEOUT_MS limit only measures actual searching inside a ready worker.
 let worker = null;
+let workerReady = false;
+let workerBroken = false; // after a load failure, use the main thread for the rest of the session
 let seq = 0;
-let inflight = null;
+let inflight = null; // { my, timer, started, resolve, reject } — the search running in the worker
 let ttPolicy = null;
+
+const failed = (detail) => Object.assign(new Error('Search worker unavailable'), { code: 'failed', detail });
+const cancelled = () => Object.assign(new Error('cancelled'), { code: 'cancelled' });
 
 function workerScriptUrl() {
   const url = new URL(workerUrl, location.href).href;
@@ -46,43 +55,115 @@ function workerScriptUrl() {
 function killWorker() {
   worker?.terminate();
   worker = null;
+  workerReady = false;
 }
 
+function markBroken(detail) {
+  workerBroken = true;
+  console.warn('Search worker unavailable, searching on the main thread instead:', detail);
+  if (inflight) {
+    clearTimeout(inflight.timer);
+    inflight.reject(failed(detail));
+    inflight = null;
+  }
+  killWorker();
+}
+
+/** Start the worker in the background if it isn't running (no-op once broken). */
+function ensureWorker() {
+  if (worker || workerBroken) return;
+  let w;
+  try {
+    w = new Worker(workerScriptUrl(), { type: 'module', name: 'vault-notes-search' });
+  } catch (err) {
+    markBroken(`${err.name}: ${err.message}`);
+    return;
+  }
+  worker = w;
+  workerReady = false;
+  w.onmessage = (e) => {
+    if (w !== worker) return;
+    const d = e.data;
+    if (d.ready) { workerReady = true; return; }
+    if (!inflight || d.seq !== inflight.my) return; // result of a superseded search
+    const job = inflight;
+    inflight = null;
+    clearTimeout(job.timer);
+    if (d.error) job.reject(Object.assign(new Error(d.error), { code: 'invalid' }));
+    else job.resolve(d);
+  };
+  w.onerror = (e) => {
+    e.preventDefault?.();
+    if (w === worker) markBroken(e.message ? `${e.message} (${e.filename}:${e.lineno})` : 'worker script failed to load');
+  };
+  w.onmessageerror = () => { if (w === worker) markBroken('message could not be deserialized'); };
+}
+
+/** Drop the running search (its late result is ignored). A search that has already run
+ *  for a while is probably a pathological regex: stop the worker to free the CPU. */
 function cancelInflight() {
   if (!inflight) return;
-  clearTimeout(inflight.timer);
-  killWorker(); // the only way to stop a running regex
-  inflight.reject(Object.assign(new Error('cancelled'), { code: 'cancelled' }));
+  const job = inflight;
   inflight = null;
+  clearTimeout(job.timer);
+  if (performance.now() - job.started > 250) killWorker();
+  job.reject(cancelled());
 }
 
 function runInWorker(payload) {
-  cancelInflight();
   return new Promise((resolve, reject) => {
-    if (!worker) worker = new Worker(workerScriptUrl(), { type: 'module', name: 'vault-notes-search' });
     const my = ++seq;
     const timer = setTimeout(() => {
+      if (inflight?.my !== my) return;
       inflight = null;
-      killWorker();
+      killWorker(); // the only way to stop a running regex; restarted on the next search
       reject(Object.assign(new Error('slow'), { code: 'slow' }));
     }, TIMEOUT_MS);
-    inflight = { timer, reject };
-    worker.onmessage = (e) => {
-      if (e.data.seq !== my) return;
-      clearTimeout(timer);
-      inflight = null;
-      if (e.data.error) reject(Object.assign(new Error(e.data.error), { code: 'invalid' }));
-      else resolve(e.data);
-    };
-    worker.onerror = (e) => {
-      e.preventDefault?.();
-      clearTimeout(timer);
-      inflight = null;
-      killWorker();
-      reject(Object.assign(new Error('Search failed'), { code: 'failed' }));
-    };
-    worker.postMessage({ seq: my, ...payload });
+    inflight = { my, timer, started: performance.now(), resolve, reject };
+    try {
+      worker.postMessage({ seq: my, ...payload });
+    } catch (err) {
+      markBroken(`${err.name}: ${err.message}`);
+    }
   });
+}
+
+/**
+ * Same matching on the main thread, used while the worker is starting or if it can't
+ * run. Stops between notes once TIMEOUT_MS has passed. (A single pathological regex
+ * can't be interrupted here — that's what the worker is for.)
+ */
+function runOnMainThread({ source, flags, scope, notes }) {
+  let re;
+  try {
+    re = new RegExp(source, flags);
+  } catch (err) {
+    throw Object.assign(new Error(err.message), { code: 'invalid' });
+  }
+  const deadline = performance.now() + TIMEOUT_MS;
+  const results = [];
+  let total = 0;
+  let truncated = false;
+  for (const n of notes) {
+    const t = findHits(re, n.title, scope, 200);
+    const b = findHits(re, n.body, scope, 2000);
+    if (t.length || b.length) { results.push({ id: n.id, t, b }); total += t.length + b.length; }
+    if (performance.now() > deadline || total >= 20000) { truncated = true; break; }
+  }
+  return { results, total, truncated };
+}
+
+async function runSearch(payload) {
+  cancelInflight();
+  ensureWorker();
+  if (worker && workerReady) {
+    try {
+      return await runInWorker(payload);
+    } catch (err) {
+      if (err.code !== 'failed') throw err; // slow / invalid / cancelled
+    }
+  }
+  return runOnMainThread(payload);
 }
 
 // ---------- highlights ----------
@@ -315,7 +396,7 @@ export function createSearch(hooks) {
     renderStatus();
     const notes = hooks.notes().filter((n) => !n.broken).map((n) => ({ id: n.id, title: n.title, body: n.body }));
     try {
-      const res = await runInWorker({ source: built.source, flags: built.flags, scope: opts.scope, notes });
+      const res = await runSearch({ source: built.source, flags: built.flags, scope: opts.scope, notes });
       if (st.query !== input.value) return; // superseded
       st.results = new Map(res.results.map((r) => [r.id, r]));
       st.total = res.total;
@@ -329,7 +410,7 @@ export function createSearch(hooks) {
       st.total = 0;
       st.slow = e.code === 'slow';
       if (e.code === 'invalid') st.error = e.message;
-      else if (!st.slow) toast('Search failed.', 'error');
+      else if (!st.slow) { console.error('Search failed:', e); toast(`Search failed: ${e.detail || e.message}`, 'error', 6000); }
     }
     renderStatus();
     hooks.onResults();
@@ -477,7 +558,7 @@ export function createSearch(hooks) {
       if (first) { e.preventDefault(); first.focus(); }
     }
   });
-  input.addEventListener('focus', setOpen);
+  input.addEventListener('focus', () => { setOpen(); ensureWorker(); }); // warm up the worker early
   input.addEventListener('blur', () => setTimeout(setOpen, 0));
   // Buttons on the second line must not steal focus (that would collapse the bar).
   meta.addEventListener('mousedown', (e) => { if (e.target.closest('button')) e.preventDefault(); });
@@ -512,6 +593,8 @@ export function createSearch(hooks) {
     /** current note's text changed: keep editor highlights aligned immediately */
     bodyEdited() { if (st.re) refreshNote({ keep: true, scroll: false }); },
     focus() { input.focus(); input.select(); },
+    /** Start the search worker in the background (called on unlock) so it's ready before the first search. */
+    warm() { ensureWorker(); },
     clear() { input.value = ''; run(); },
     shortcut(code) {
       switch (code) {
