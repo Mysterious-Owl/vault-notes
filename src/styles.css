@@ -548,6 +548,21 @@ input:focus, select:focus { outline: none; border-color: var(--accent); box-shad
   .topbar-search, .topbar.search-open .topbar-search { max-width: none; }
   .search-meta { flex-wrap: wrap; row-gap: 6px; }
   .topbar-main > .brand, .top-actions { height: 42px; }
+  /* Tapping search slides the logo and settings away so the bar gets the full width;
+     they come back when the (empty) search loses focus. */
+  .topbar-main > .brand, .top-actions {
+    flex: none; overflow: hidden;
+    transition: width .22s ease, opacity .18s ease, margin .22s ease, visibility 0s linear 0s;
+  }
+  .topbar-main > .brand { width: 38px; }
+  .top-actions { width: 36px; }
+  .topbar.search-open .topbar-main > .brand,
+  .topbar.search-open .top-actions {
+    width: 0; opacity: 0; pointer-events: none; visibility: hidden;
+    transition: width .22s ease, opacity .18s ease, margin .22s ease, visibility 0s linear .22s;
+  }
+  .topbar.search-open .topbar-main > .brand { margin-right: -8px; padding: 0; }  /* cancel the row gap */
+  .topbar.search-open .top-actions { margin-left: -8px; }
   .home { padding: 14px 12px 96px; }
   .fab { right: 16px; bottom: 16px; width: 56px; height: 56px; }
   .masonry, .mcol { gap: 10px; }

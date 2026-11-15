@@ -81,7 +81,7 @@ The home page shows all notes as cards (Pinned first, then Others). Grid / list 
 
 ### Search
 
-Click the search bar (<kbd>Alt</kbd>+<kbd>S</kbd>): it widens and a second line with the options below appears. Cards are filtered as you type, with matches highlighted.
+Click the search bar (<kbd>Alt</kbd>+<kbd>S</kbd>): it widens and a second line with the options below appears (on phones the logo and settings slide away so search gets the full width). Cards are filtered as you type, with matches highlighted.
 
 | Control | What it does |
 |---|---|
