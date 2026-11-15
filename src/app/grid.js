@@ -1,0 +1,143 @@
+// Vault Notes — Home page: note cards in a masonry grid (cached cards, cached heights).
+
+import { renderMarkdown } from '../markdown.js';
+import { $, $$, fmtDate, fmtFull, h } from '../util.js';
+import { icon } from '../icons.js';
+import { S, prefs, savePrefs, search } from './state.js';
+
+// ---------- home grid ----------
+export const CARD_MIN = 240;  // px — minimum card column width
+export const CARD_GAP = 16;
+export const cardCache = new Map(); // id -> {key, el}  (decrypted DOM; wiped on lock)
+
+/** Notes shown on the home page (drafts that were never saved are excluded). */
+export function sortedNotes() {
+  return [...S.notes.values()]
+    .filter((n) => !n.unsaved)
+    .sort((a, b) => (b.pinned - a.pinned) || (b.updatedAt - a.updatedAt));
+}
+
+export const displayTitle = (n) => n.title.trim() || n.body.trim().split('\n')[0].replace(/^#+\s*/, '').replace(/\|\|[^|\n]+?\|\|/g, '••••').slice(0, 80) || 'Untitled';
+export const isEmptyNote = (n) => !n.title.trim() && !n.body.trim();
+
+export function scheduleList() {
+  cancelAnimationFrame(S.listRaf);
+  clearTimeout(S.listTimer);
+  // While a note is open the grid is behind the dialog: refresh it lazily.
+  if ($('#dlg-note').open) S.listTimer = setTimeout(renderList, 400);
+  else S.listRaf = requestAnimationFrame(renderList);
+}
+
+export function buildCard(n, filtering) {
+  const card = h('article', {
+    class: `card-note${n.broken ? ' broken' : ''}`,
+    tabindex: '0',
+    role: 'button',
+    'aria-label': `Note: ${n.broken ? 'cannot decrypt' : displayTitle(n)}. Enter to view, Shift+Enter to edit.`,
+    dataset: { id: n.id },
+  });
+  if (n.broken) {
+    card.append(h('h3', { class: 'cn-title' }, '⚠ Cannot decrypt'), h('p', { class: 'cn-snippet muted' }, 'Encrypted with a different key or corrupted.'));
+    return card;
+  }
+  if (n.pinned) card.append(h('span', { class: 'cn-pin', title: 'Pinned' }, icon('pin')));
+  if (n.title.trim()) card.append(h('h3', { class: 'cn-title' }, filtering ? search.titleNodes(n, n.title) : n.title));
+  const snip = filtering ? search.snippetNodes(n) : null;
+  if (snip) card.append(h('p', { class: 'cn-snippet' }, snip));
+  else if (n.body.trim()) card.append(h('div', { class: 'cn-body md' }, renderMarkdown(n.body.slice(0, 3000))));
+  else if (!n.title.trim()) card.append(h('p', { class: 'cn-snippet muted' }, 'Empty note'));
+  card.append(h('div', { class: 'cn-foot' }, h('time', { datetime: n.updatedAt.toISOString(), title: fmtFull(n.updatedAt) }, fmtDate(n.updatedAt))));
+  return card;
+}
+
+export function cardFor(n, filtering) {
+  if (filtering) return buildCard(n, true);
+  const key = `${n.broken ? 1 : 0}|${n.pinned ? 1 : 0}|${+n.updatedAt}|${n.title}|${n.body}`;
+  const hit = cardCache.get(n.id);
+  if (hit && hit.key === key) {
+    // refresh the relative time only
+    const t = hit.el.querySelector('.cn-foot time');
+    if (t) t.textContent = fmtDate(n.updatedAt);
+    return hit.el;
+  }
+  const el = buildCard(n, false);
+  cardCache.set(n.id, { key, el });
+  return el;
+}
+
+export function columnCount(container) {
+  if (prefs.layout === 'list') return 1;
+  const w = container.clientWidth || $('#home').clientWidth;
+  // Phones get narrower cards so "grid" means 2 columns there (otherwise grid == list).
+  const narrow = window.innerWidth <= 720;
+  const min = narrow ? 140 : CARD_MIN;
+  const gap = narrow ? 10 : CARD_GAP;
+  return Math.max(1, Math.floor((w + gap) / (min + gap)));
+}
+
+// card element -> { w, h }: a card's measured height at a given column width. Cards are
+// rebuilt when their content changes, so a cached height is valid until the width changes.
+const cardHeights = new WeakMap();
+
+/**
+ * Masonry: place each card in the currently shortest column (keeps row-ish reading order).
+ * Only cards that are new (or whose column width changed) are measured, so re-rendering
+ * while typing or syncing doesn't force a layout per card.
+ */
+export function layoutGrid(container, cards) {
+  const cols = columnCount(container);
+  container.dataset.cols = String(cols);
+  const colEls = Array.from({ length: cols }, () => h('div', { class: 'mcol' }));
+  container.replaceChildren(...colEls);
+  const width = colEls[0].clientWidth;
+  const gap = window.innerWidth <= 720 ? 10 : CARD_GAP;
+  const heights = new Array(cols).fill(0);
+  for (const c of cards) {
+    let i = 0;
+    for (let k = 1; k < cols; k++) if (heights[k] < heights[i] - 1) i = k;
+    colEls[i].append(c);
+    let m = cardHeights.get(c);
+    if (!m || m.w !== width) {
+      m = { w: width, h: c.offsetHeight };
+      cardHeights.set(c, m);
+      const body = c.querySelector('.cn-body');
+      if (body) body.classList.toggle('clipped', body.scrollHeight > body.clientHeight + 1); // fade long notes
+    }
+    heights[i] += m.h + gap;
+  }
+}
+
+export function renderList() {
+  clearTimeout(S.listTimer);
+  if (!S.key) return;
+  const filtering = !!search?.filtering();
+  const all = sortedNotes();
+  const shown = filtering ? all.filter((n) => !n.broken && search.hits(n.id)) : all;
+  const pinned = shown.filter((n) => n.pinned);
+  const others = shown.filter((n) => !n.pinned);
+
+  $('#note-count').textContent = `${all.length} note${all.length === 1 ? '' : 's'}`;
+  $('#sec-pinned').hidden = !pinned.length;
+  $('#lbl-others').hidden = !pinned.length || !others.length;
+  layoutGrid($('#grid-pinned'), pinned.map((n) => cardFor(n, filtering)));
+  layoutGrid($('#grid-others'), others.map((n) => cardFor(n, filtering)));
+
+  $('#home-empty').hidden = shown.length > 0;
+  $('#home-empty-text').textContent = filtering ? search.emptyMessage() : 'Notes you add appear here';
+
+  // drop cached cards of deleted notes
+  for (const id of cardCache.keys()) if (!S.notes.has(id)) cardCache.delete(id);
+}
+
+export function setLayout(layout) {
+  prefs.layout = layout === 'list' ? 'list' : 'grid';
+  savePrefs();
+  for (const b of $$('#set-layout [data-layout]')) {
+    const on = b.dataset.layout === prefs.layout;
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-pressed', String(on));
+  }
+  $('#home').classList.toggle('layout-list', prefs.layout === 'list');
+  renderList();
+}
+

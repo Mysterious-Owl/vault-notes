@@ -1,0 +1,76 @@
+// Vault Notes — Exports: one note / all notes as Markdown or JSON, encrypted backup.
+
+import { getDocs } from 'firebase/firestore';
+import { download, slug, toast, today } from '../util.js';
+import { S } from './state.js';
+import { confirmDialog } from './ui.js';
+import { notesCol } from './auth.js';
+import { saveNow, toDate } from './store.js';
+import { displayTitle, sortedNotes } from './grid.js';
+
+// ---------- export ----------
+export function noteToMd(n) {
+  const title = n.title.trim();
+  return `${title ? `# ${title}\n\n` : ''}${n.body}`.trimEnd() + '\n';
+}
+
+export async function confirmPlaintext() {
+  return confirmDialog({
+    title: 'Export unencrypted?',
+    body: 'The exported file will contain your notes in PLAIN TEXT, including any card numbers or passwords. Store it somewhere safe and delete it when done. For backups, prefer “Encrypted backup”.',
+    confirmText: 'Export plain text',
+    danger: true,
+  });
+}
+
+export async function doExport(kind) {
+  saveNow();
+  const notes = sortedNotes().filter((n) => !n.broken);
+
+  if (kind === 'encrypted') {
+    try {
+      await S.saveChain;
+      const snap = await getDocs(notesCol());
+      const { v, kdf, iter, salt, wrapIv, wrappedKey } = S.vault;
+      const out = {
+        format: 'vault-notes-encrypted-backup',
+        version: 1,
+        exportedAt: new Date().toISOString(),
+        uid: S.user.uid,
+        vault: { v, kdf, iter, salt, wrapIv, wrappedKey },
+        scheme: {
+          kek: 'PBKDF2-SHA256(passphrase.normalize("NFKC"), salt, iter) -> AES-256',
+          dek: 'AES-256-GCM unwrap(wrappedKey, iv=wrapIv, aad="vault-notes:vault:v1:{uid}")',
+          notes: 'AES-256-GCM decrypt(ct, iv, aad="vault-notes:note:v1:{uid}:{id}") -> JSON {title, body, pinned, created, modified (epoch ms)} (space-padded)',
+        },
+        notes: snap.docs.map((d) => {
+          const x = d.data();
+          return { id: d.id, v: x.v, iv: x.iv, ct: x.ct, createdAt: toDate(x.createdAt).toISOString(), updatedAt: toDate(x.updatedAt).toISOString() };
+        }),
+      };
+      download(`vault-notes-encrypted-${today()}.json`, JSON.stringify(out, null, 2), 'application/json');
+      toast('Encrypted backup downloaded.', 'ok');
+    } catch (err) {
+      console.error(err);
+      toast('Backup failed. Check your connection.', 'error');
+    }
+    return;
+  }
+
+  if (!(await confirmPlaintext())) return;
+
+  if (kind === 'note-md') {
+    const n = S.notes.get(S.currentId);
+    if (!n) return;
+    download(`${slug(displayTitle(n))}.md`, noteToMd(n), 'text/markdown;charset=utf-8');
+  } else if (kind === 'all-md') {
+    download(`vault-notes-${today()}.md`, notes.map(noteToMd).join('\n---\n\n'), 'text/markdown;charset=utf-8');
+  } else if (kind === 'all-json') {
+    const out = notes.map((n) => ({
+      id: n.id, title: n.title, body: n.body, pinned: n.pinned,
+      createdAt: n.createdAt.toISOString(), updatedAt: n.updatedAt.toISOString(),
+    }));
+    download(`vault-notes-${today()}.json`, JSON.stringify(out, null, 2), 'application/json');
+  }
+}
+

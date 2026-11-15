@@ -77,7 +77,6 @@ The home page shows all notes as cards (Pinned first, then Others). Grid / list 
 | Character / word count | Footer of the open note; select text to also see the selection's count |
 | Auto-lock | Settings → 1 to 30 minutes of inactivity (default 5) |
 | Export | Download icon in a note (that note as `.md`), or Settings → **Export & backup** (all `.md`, all `.json`, **Encrypted backup**) |
-| Import old notes | Settings → **Import** → choose the OnePlus Notes CSV/TSV export → review → Import (re-running skips already-imported notes) |
 | Change passphrase | Settings (needs your account password and the current passphrase) |
 
 ### Search
@@ -129,7 +128,8 @@ independently of this app.
 - **Firestore rules**: owner-only, verified email, password provider, strict schema, server timestamps.
   Passphrase changes require a login within the last 10 minutes. Default deny.
 - **Hosting headers**: strict CSP (`script-src 'self'`, no inline code, connections only to Firebase,
-  `worker-src 'self'`, Trusted Types), HSTS preload, no framing, no referrer, COOP/CORP, and a
+  `worker-src 'self'`, Trusted Types limited to the one named policy the app uses), HSTS preload,
+  no framing, no referrer, COOP/CORP/COEP (cross-origin isolation), and a
   Permissions-Policy that disables everything except WebAuthn (for fingerprint unlock).
 - **App**: no `innerHTML` anywhere (the Markdown is rendered to DOM nodes), session-only login
   (except devices with fingerprint unlock), memory-only Firestore cache, spellcheck off (cloud
@@ -146,7 +146,18 @@ Use a clean browser profile with no extensions for this site if you store card n
 
 ```
 index.html               app shell: all screens and dialogs (no inline JS/CSS)
-src/main.js              app controller (auth, vault, home grid, note dialog, sync, settings)
+src/main.js              entry point: boot + module overview
+src/app/state.js         shared state, preferences, services, session undo history
+src/app/ui.js            screens, form messages, busy buttons, confirm dialog
+src/app/auth.js          email links, routing, sign-in / sign-up / verify
+src/app/vault.js         unlock (passphrase / fingerprint), create, lock, auto-lock
+src/app/store.js         live sync (parallel decrypt) and saving (encrypt → Firestore)
+src/app/grid.js          home page cards (masonry with cached heights)
+src/app/editor.js        note dialog: view/edit, preview, counts, undo/redo
+src/app/mdtools.js       Markdown toolbar + list continuation
+src/app/export.js        exports and encrypted backup
+src/app/wire.js          DOM events + global keyboard shortcuts
+src/app/settings.js      settings dialog
 src/crypto.js            encryption (PBKDF2 → AES-GCM key wrapping, note encryption)
 src/biometric.js         fingerprint unlock (WebAuthn passkey + PRF)
 src/history.js           session undo/redo (memory only)
@@ -154,7 +165,6 @@ src/search.js            search UI, highlights, match navigation
 src/searchcore.js        matching helpers shared with the worker
 src/search.worker.js     search worker (killed after 1.5 s)
 src/markdown.js          safe Markdown renderer (DOM nodes, no HTML parsing)
-src/importer.js          OnePlus Notes CSV/TSV import
 src/firebase.js          Firebase init
 src/util.js, icons.js    helpers, SVG icons
 src/styles.css           UI

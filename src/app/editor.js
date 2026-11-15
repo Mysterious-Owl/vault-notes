@@ -1,0 +1,316 @@
+// Vault Notes — Note dialog: view/edit modes, preview, counts, undo/redo, create / close / delete.
+
+import { doc } from 'firebase/firestore';
+import { renderMarkdown } from '../markdown.js';
+import { $, copySensitive, fmtDate, fmtFull, h, plural, textStats, toast } from '../util.js';
+import { icon } from '../icons.js';
+import { S, search, noteHistory } from './state.js';
+import { notesCol } from './auth.js';
+import { payloadOf, queueDelete, queueWrite, saveNow, scheduleSave, setStatus } from './store.js';
+import { isEmptyNote, renderList, scheduleList } from './grid.js';
+
+// ---------- note dialog ----------
+export function syncMirror() {
+  const n = S.notes.get(S.currentId);
+  // The mirror sizes the auto-growing editor and carries search highlights.
+  $('#note-mirror').textContent = `${n ? n.body : ''}\n`;
+}
+
+/** The editor auto-grows inside the dialog's scroller, so scroll that to follow the caret. */
+export function keepCaretVisible() {
+  const ta = $('#note-body');
+  const node = $('#note-mirror').firstChild;
+  if (!node || document.activeElement !== ta || S.mode !== 'edit') return;
+  const pos = Math.min(ta.selectionEnd, node.length - 1);
+  if (pos < 0) return;
+  const r = new Range();
+  r.setStart(node, pos);
+  r.setEnd(node, pos + 1);
+  const rect = r.getBoundingClientRect();
+  if (!rect.height) return;
+  const sc = $('#note-scroll');
+  const box = sc.getBoundingClientRect();
+  if (rect.bottom > box.bottom - 12) sc.scrollTop += rect.bottom - box.bottom + 40;
+  else if (rect.top < box.top + 8) sc.scrollTop -= box.top - rect.top + 40;
+}
+
+/** Switch the open note between 'view' (rendered Markdown) and 'edit' (textarea). */
+export function setMode(mode, { render = true } = {}) {
+  S.mode = mode === 'edit' ? 'edit' : 'view';
+  $('#panes').dataset.view = S.mode === 'edit' ? 'edit' : 'preview';
+  $('#dlg-note').dataset.mode = S.mode;
+  const btn = $('#btn-mode');
+  btn.replaceChildren(icon(S.mode === 'edit' ? 'eye' : 'pen'), S.mode === 'edit' ? 'View' : 'Edit');
+  $('#toolbar').hidden = S.mode !== 'edit';
+  if (render) renderPreview();
+}
+
+export function openNote(id, mode = 'view') {
+  const n = S.notes.get(id);
+  if (!n) return;
+  if (n.broken) { toast('This note cannot be decrypted with your key.', 'error'); return; }
+  if (S.currentId && S.currentId !== id) closeNote();
+  S.currentId = id;
+  S.dirty = false;
+  S.openSnapshot = { title: n.title, body: n.body, pinned: n.pinned };
+  const dlg = $('#dlg-note');
+  setMode(mode, { render: false });
+  fillEditor(false); // renders the preview once for the chosen mode
+  noteHistory.open(id, editorState(n));
+  updateHistoryButtons();
+  if (!dlg.open) dlg.showModal();
+  $('#note-scroll').scrollTop = 0;
+  setStatus(n.unsaved ? 'empty' : 'saved');
+  if (mode === 'edit') {
+    const ta = $('#note-body');
+    ta.focus();
+    ta.setSelectionRange(ta.value.length, ta.value.length);
+  } else {
+    $('#btn-close').focus();
+  }
+  search?.refreshNote({ keep: false, scroll: true }); // jump to the first match
+}
+
+/** Wipe the editor DOM (decrypted text) — used on close and lock. */
+export function resetEditor() {
+  $('#note-title').value = '';
+  $('#note-body').value = '';
+  $('#note-mirror').textContent = '';
+  $('#preview').replaceChildren();
+  $('#note-stats').replaceChildren();
+  $('#note-edited').textContent = '';
+}
+
+/** Close the dialog: save, or discard/delete the note if it's empty. */
+export function closeNote() {
+  const id = S.currentId;
+  const n = S.notes.get(id);
+  if (n) {
+    if (isEmptyNote(n)) {
+      clearTimeout(S.saveTimer);
+      S.dirty = false;
+      if (n.unsaved) S.notes.delete(id);
+      else removeNote(id, { message: 'Empty note deleted.', restore: S.openSnapshot });
+    } else {
+      saveNow();
+    }
+  }
+  S.currentId = null;
+  S.dirty = false;
+  S.openSnapshot = null;
+  const dlg = $('#dlg-note');
+  if (dlg.open) dlg.close();
+  resetEditor();
+  search?.refreshNote();
+  renderList();
+}
+
+export function fillEditor(fromRemote) {
+  const n = S.notes.get(S.currentId);
+  if (!n) return;
+  const title = $('#note-title');
+  const body = $('#note-body');
+  if (fromRemote) {
+    const { selectionStart: s, selectionEnd: e } = body;
+    title.value = n.title;
+    body.value = n.body;
+    body.setSelectionRange(Math.min(s, body.value.length), Math.min(e, body.value.length));
+    S.discreteNext = true;
+    recordHistory(); // the remote version is its own undo step
+    toast('Updated from another device.');
+  } else {
+    title.value = n.title;
+    body.value = n.body;
+  }
+  syncMirror();
+  const pin = $('#btn-pin');
+  pin.classList.toggle('on', n.pinned);
+  pin.setAttribute('aria-pressed', String(n.pinned));
+  pin.title = n.pinned ? 'Unpin' : 'Pin';
+  renderPreview();
+  updateMeta();
+}
+
+/** Text currently selected in the open note (editor, title or rendered view), else ''. */
+export function selectedText() {
+  const a = document.activeElement;
+  if (a === $('#note-body') || a === $('#note-title')) return a.value.slice(a.selectionStart, a.selectionEnd);
+  const sel = window.getSelection();
+  if (sel && !sel.isCollapsed && $('#preview').contains(sel.anchorNode)) return sel.toString();
+  return '';
+}
+
+/** Footer: "1,234 chars · 210 words", plus "Selected 45 chars · 8 words of" when text is selected. */
+export function updateMeta() {
+  const n = S.notes.get(S.currentId);
+  if (!n) return;
+  const all = textStats(n.body);
+  const sel = selectedText();
+  const parts = [`${plural(all.chars, 'char')} · ${plural(all.words, 'word')}`];
+  if (sel) {
+    const s = textStats(sel);
+    parts.unshift(h('strong', { class: 'sel-stats' }, `Selected ${plural(s.chars, 'char')} · ${plural(s.words, 'word')}`), ' of ');
+  }
+  $('#note-stats').replaceChildren(...parts);
+  $('#note-edited').textContent = ` · Edited ${fmtDate(n.updatedAt)}`;
+  $('#note-meta').title = `Created ${fmtFull(n.createdAt)}\nEdited ${fmtFull(n.updatedAt)}`;
+}
+
+export function scheduleMeta() {
+  cancelAnimationFrame(S.metaRaf);
+  S.metaRaf = requestAnimationFrame(updateMeta);
+}
+
+// ---------- undo / redo (session only) ----------
+export const editorState = (n) => ({ title: n.title, body: n.body, caret: $('#note-body').selectionEnd });
+
+/** Record the open note's state after a change. */
+export function recordHistory() {
+  const n = S.notes.get(S.currentId);
+  if (!n) return;
+  noteHistory.record(n.id, editorState(n), { discrete: S.discreteNext });
+  S.discreteNext = false;
+  updateHistoryButtons();
+}
+
+export function updateHistoryButtons() {
+  const id = S.currentId;
+  $('#btn-undo').disabled = !id || !noteHistory.canUndo(id);
+  $('#btn-redo').disabled = !id || !noteHistory.canRedo(id);
+}
+
+export function undoRedo(redo) {
+  const n = S.notes.get(S.currentId);
+  if (!n) return;
+  const state = redo ? noteHistory.redo(n.id) : noteHistory.undo(n.id);
+  if (!state) return;
+  n.title = state.title;
+  n.body = state.body;
+  $('#note-title').value = n.title;
+  const ta = $('#note-body');
+  ta.value = n.body;
+  syncMirror();
+  if (S.mode === 'edit') {
+    if (document.activeElement !== $('#note-title')) {
+      const c = Math.min(state.caret ?? n.body.length, n.body.length);
+      ta.focus();
+      ta.setSelectionRange(c, c);
+      keepCaretVisible();
+    }
+  } else {
+    renderPreview();
+  }
+  markDirty(); // saves the restored version like any edit
+  search?.bodyEdited();
+  updateHistoryButtons();
+}
+
+export function renderPreview() {
+  const n = S.notes.get(S.currentId);
+  if (n && S.mode !== 'edit') {
+    const pv = $('#preview');
+    if (!n.body.trim()) pv.replaceChildren(h('p', { class: 'muted' }, 'Empty note — double-click to write.'));
+    else pv.replaceChildren(renderMarkdown(n.body, { onToggleTask: toggleTask, onCopy: copySensitive }));
+  }
+  search?.refreshNote({ keep: true, scroll: false });
+}
+
+export function toggleTask(lineNo, checked) {
+  const n = S.notes.get(S.currentId);
+  if (!n) return;
+  const lines = n.body.split('\n');
+  if (lineNo >= lines.length) return;
+  lines[lineNo] = lines[lineNo].replace(/\[( |x|X)\]/, checked ? '[x]' : '[ ]');
+  n.body = lines.join('\n');
+  $('#note-body').value = n.body;
+  syncMirror();
+  markDirty();
+  S.discreteNext = true;
+  recordHistory();
+  renderPreview();
+}
+
+export function markDirty() {
+  const n = S.notes.get(S.currentId);
+  if (!n) return;
+  n.updatedAt = new Date();
+  S.dirty = true;
+  setStatus(n.unsaved && isEmptyNote(n) ? 'empty' : 'unsaved');
+  scheduleSave();
+  scheduleList();
+  scheduleMeta();
+  search?.notesChanged();
+}
+
+/** Double-click in view mode: switch to edit and put the caret near the clicked text. */
+export function editAtPoint(e) {
+  const n = S.notes.get(S.currentId);
+  if (!n) return;
+  let caret = n.body.length;
+  const pos = document.caretPositionFromPoint?.(e.clientX, e.clientY);
+  const r = pos ? null : document.caretRangeFromPoint?.(e.clientX, e.clientY);
+  const node = pos ? pos.offsetNode : r?.startContainer;
+  const offset = pos ? pos.offset : r?.startOffset;
+  if (node && node.nodeType === Node.TEXT_NODE && node.nodeValue.trim()) {
+    const idx = n.body.indexOf(node.nodeValue);
+    if (idx >= 0) caret = idx + Math.min(offset ?? 0, node.nodeValue.length);
+  }
+  window.getSelection()?.removeAllRanges();
+  setMode('edit');
+  const ta = $('#note-body');
+  ta.focus();
+  ta.setSelectionRange(caret, caret);
+  // bring the caret line into view
+  const lineFrac = n.body.slice(0, caret).split('\n').length / Math.max(1, n.body.split('\n').length);
+  const sc = $('#note-scroll');
+  sc.scrollTop = Math.max(0, lineFrac * sc.scrollHeight - sc.clientHeight / 2);
+}
+
+export function newNote(initialBody = '') {
+  if (!S.key) return;
+  if (S.currentId) closeNote();
+  const id = doc(notesCol()).id;
+  const now = new Date();
+  // Not written to the server until it has content (empty notes are never saved).
+  S.notes.set(id, { id, title: '', body: initialBody, pinned: false, createdAt: now, updatedAt: now, unsaved: true });
+  search?.clear();
+  openNote(id, 'edit');
+}
+
+export function removeNote(id, { message = 'Note deleted.', restore = null } = {}) {
+  const n = S.notes.get(id);
+  if (!n) return;
+  const snapshot = { ...n, ...(restore || {}), unsaved: false };
+  S.notes.delete(id);
+  queueDelete(id);
+  renderList();
+  const epoch = S.epoch;
+  toast(message, 'info', 8000, {
+    label: 'Undo',
+    fn: () => {
+      if (!S.key || epoch !== S.epoch || isEmptyNote(snapshot)) return;
+      S.notes.set(id, snapshot);
+      queueWrite(id, payloadOf(snapshot), true).catch((err) => {
+        console.error(err);
+        toast('Could not restore the note.', 'error');
+      });
+      renderList();
+      search?.notesChanged();
+    },
+  });
+}
+
+export function deleteCurrent() {
+  const id = S.currentId;
+  const n = S.notes.get(id);
+  if (!n) return;
+  clearTimeout(S.saveTimer);
+  S.dirty = false;
+  S.currentId = null;
+  $('#dlg-note').close();
+  resetEditor();
+  search?.refreshNote(); // clear highlights/find bar of the closed note
+  if (n.unsaved) { S.notes.delete(id); renderList(); return; }
+  removeNote(id);
+}
+

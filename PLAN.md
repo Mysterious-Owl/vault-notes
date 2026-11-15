@@ -27,7 +27,7 @@ Two separate secrets:
 ```
 vault passphrase ──PBKDF2-SHA256 (600,000 iters, 16-byte random salt)──► KEK (AES-256)
 random 256-bit DEK ──AES-256-GCM wrap with KEK (AAD = uid)──────────────► wrappedKey (stored)
-note {title, body, pinned, created, modified, src?}
+note {title, body, pinned, created, modified}
         ──pad to 256 B──AES-256-GCM(DEK, random 96-bit IV, AAD = uid + noteId)──► ciphertext (stored)
 
 optional, per device (fingerprint unlock):
@@ -41,8 +41,8 @@ DEK ──AES-256-GCM wrap with device KEK──► stored in that device's loca
   can't swap or replay notes between slots without decryption failing.
 - **Length padding**: plaintext is padded to 256-byte blocks so stored sizes reveal less about content.
 - **GCM auth tag**: a wrong passphrase or tampered data fails loudly. Nothing is silently corrupted.
-- **Note dates live inside the ciphertext** (`created` / `modified`), so imported notes keep their
-  original dates. The server's own `createdAt` / `updatedAt` are just write times.
+- **Note dates live inside the ciphertext** (`created` / `modified`). The server's own
+  `createdAt` / `updatedAt` are just write times.
 
 ## 3. Authentication
 
@@ -79,10 +79,12 @@ DEK ──AES-256-GCM wrap with device KEK──► stored in that device's loca
 - **CSP**: `default-src 'none'`, `script-src 'self'`, `style-src 'self'`. No inline scripts or styles.
   Network access is allowed only to the Firebase Auth and Firestore endpoints.
   Also `frame-ancestors 'none'`, `form-action 'none'`, `base-uri 'none'`, `object-src 'none'`,
-  `worker-src 'self'` (the search worker), and **Trusted Types** required (the worker URL goes
-  through a policy that allows exactly that one file).
+  `worker-src 'self'` (the search worker), and **Trusted Types** required with only one named
+  policy allowed (`trusted-types vn-search-worker`, which accepts exactly the worker's URL).
+  `connect-src` lists only the three Firebase endpoints.
 - HSTS with preload (Firebase Hosting caps `max-age` at 1 year), `X-Content-Type-Options: nosniff`,
-  `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, COOP/CORP same-origin, and a
+  `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, COOP/CORP same-origin + COEP `require-corp`
+  (cross-origin isolated: a separate process, no cross-origin embeds), and a
   locked-down `Permissions-Policy` (everything off except WebAuthn for this site).
 - The Firebase SDK is **bundled and self-hosted**, so no third-party scripts load at runtime.
 - `index.html` is never cached. Hashed assets are immutable.
@@ -119,7 +121,6 @@ DEK ──AES-256-GCM wrap with device KEK──► stored in that device's loca
 - [x] Markdown: headings, bold, italic, strikethrough, inline/fenced code, lists, task lists
       (clickable checkboxes), quotes, links, horizontal rules, `||secrets||`
 - [x] Export: note → `.md`, all → `.md`, all → `.json`, **encrypted backup** → `.json`
-- [x] One-time import from OnePlus Notes (CSV/TSV), keeping original dates
 - [x] Installable PWA + fingerprint/face unlock per device (WebAuthn passkeys + PRF)
 - [x] Live sync across devices (Firestore listeners)
 - [x] Responsive (2-column grid on phones), dark/light theme
@@ -142,7 +143,8 @@ DEK ──AES-256-GCM wrap with device KEK──► stored in that device's loca
 | Path | Purpose |
 |---|---|
 | `index.html` | App shell (all screens and dialogs, no inline JS/CSS) |
-| `src/main.js` | App controller: auth flow, vault, home grid, note dialog, sync, saving, export, import UI, settings, auto-lock |
+| `src/main.js` | Entry point: boot + module overview |
+| `src/app/*.js` | App modules: `state`, `ui`, `auth`, `vault`, `store` (sync/saving), `grid` (home), `editor` (note dialog, undo/redo), `mdtools`, `export`, `wire` (events/shortcuts), `settings` |
 | `src/crypto.js` | Key derivation, key wrapping, note encryption |
 | `src/biometric.js` | Fingerprint unlock: passkey + PRF → device key wrapping the vault key |
 | `src/history.js` | Per-note undo/redo for the session (memory only) |
@@ -150,7 +152,6 @@ DEK ──AES-256-GCM wrap with device KEK──► stored in that device's loca
 | `src/searchcore.js` | Pure matching helpers (shared with the worker) |
 | `src/search.worker.js` | Runs searches off the main thread (killed after 1.5 s) |
 | `src/markdown.js` | Safe DOM-based Markdown renderer |
-| `src/importer.js` | OnePlus Notes CSV/TSV parser → Markdown |
 | `src/firebase.js` | Firebase init (session or per-device persistence, memory-only Firestore cache) |
 | `src/util.js`, `src/icons.js` | DOM helpers, toasts, password strength, SVG icons |
 | `src/styles.css` | UI |
@@ -160,12 +161,20 @@ DEK ──AES-256-GCM wrap with device KEK──► stored in that device's loca
 
 Stack: Vite (build), Firebase JS SDK (bundled), vanilla JS. No UI framework, which keeps the attack surface small.
 
-## 10. Free-tier fit (Spark)
+## 10. Performance
+
+- The Firebase SDK is its own long-cached file (~170 KB gzip); the app code is ~25 KB gzip, so a
+  deploy only re-downloads the small part.
+- Unlock decrypts all notes in parallel (Web Crypto runs off the main thread).
+- The home grid caches each card's DOM and measured height; edits and sync only re-measure changed cards.
+- Search runs in a worker; the open note re-renders once per change.
+
+## 11. Free-tier fit (Spark)
 
 Hosting: 10 GB storage, 360 MB/day transfer. Firestore: 1 GiB storage, 50k reads and 20k writes per day.
 Auth: email/password is free. Personal use stays far below these limits.
 
-## 11. Deploy steps (summary; details in README)
+## 12. Deploy steps (summary; details in README)
 
 1. Create a Firebase project. Enable **Email/Password** auth. Create a **Firestore** database (production mode).
 2. Add a Web App, then copy its config into `.env.local`.
@@ -174,7 +183,7 @@ Auth: email/password is free. Personal use stays far below these limits.
 5. Lock it down: add your UID to the rules allowlist, set `VITE_ALLOW_SIGNUP=false`, redeploy.
 6. Restrict the API key to your hosting domain in Google Cloud Console.
 
-## 12. Honest limits (threat model)
+## 13. Honest limits (threat model)
 
 Protects against: a database leak, a Firebase/Google insider, a stolen Firebase login,
 network snooping, XSS through note content, and casual shoulder-surfing (`||secrets||`).
