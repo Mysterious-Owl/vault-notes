@@ -322,7 +322,7 @@ export function createSearch(hooks) {
     box.classList.toggle('invalid', !!st.error);
     input.setAttribute('aria-invalid', String(!!st.error));
     status.classList.toggle('err', !!(st.error || st.slow));
-    if (!active) { status.textContent = 'Type to search · Enter opens the first match'; return; }
+    if (!active) { status.textContent = ''; return; }
     if (st.error) status.textContent = `Invalid regex: ${st.error.replace(/^Invalid regular expression: /, '')}`;
     else if (st.slow) status.textContent = 'Too slow — stopped after 1.5 s. Simplify the pattern.';
     else if (!st.results) status.textContent = 'Searching…';
