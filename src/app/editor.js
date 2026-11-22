@@ -35,13 +35,23 @@ export function keepCaretVisible() {
   else if (rect.top < box.top + 8) sc.scrollTop -= box.top - rect.top + 40;
 }
 
+// ---------- Back gesture ----------
+// Phones (and the installed app) close a note with the system Back gesture: opening a note
+// adds a history entry (unless one is still there) and Back pops it → closeNote. Chrome may
+// deliver Back to the dialog as 'cancel' instead, which also closes it. Closing another way
+// leaves the entry for the next note (no async history.back() that could race a reopen).
+function pushNoteEntry() { if (!history.state?.vnNote) history.pushState({ vnNote: true }, ''); }
+
 /** Switch the open note between 'view' (rendered Markdown) and 'edit' (textarea). */
 export function setMode(mode, { render = true } = {}) {
   S.mode = mode === 'edit' ? 'edit' : 'view';
   $('#panes').dataset.view = S.mode === 'edit' ? 'edit' : 'preview';
   $('#dlg-note').dataset.mode = S.mode;
   const btn = $('#btn-mode');
-  btn.replaceChildren(icon(S.mode === 'edit' ? 'eye' : 'pen'), S.mode === 'edit' ? 'View' : 'Edit');
+  const label = S.mode === 'edit' ? 'View' : 'Edit';
+  btn.replaceChildren(icon(S.mode === 'edit' ? 'eye' : 'pen'));
+  btn.title = `${label} (Alt+P)`;
+  btn.setAttribute('aria-label', label);
   $('#toolbar').hidden = S.mode !== 'edit';
   if (render) renderPreview();
 }
@@ -60,6 +70,7 @@ export function openNote(id, mode = 'view') {
   noteHistory.open(id, editorState(n));
   updateHistoryButtons();
   if (!dlg.open) dlg.showModal();
+  pushNoteEntry();
   $('#note-scroll').scrollTop = 0;
   setStatus(n.unsaved ? 'empty' : 'saved');
   if (mode === 'edit') {

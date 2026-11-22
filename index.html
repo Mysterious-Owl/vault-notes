@@ -196,6 +196,7 @@
         <strong class="sel-count" id="sel-count" aria-live="polite">0 selected</strong>
         <div class="row selbar-actions">
           <button class="icon-btn" type="button" id="sel-all" title="Select all (Ctrl+A)" aria-label="Select all" data-icon="checks"></button>
+          <button class="icon-btn" type="button" id="sel-copy" title="Copy as plain text (clipboard clears in 30s)" aria-label="Copy as plain text" data-icon="copy"></button>
           <button class="icon-btn" type="button" id="sel-pin" title="Pin" aria-label="Pin" data-icon="pin"></button>
           <div class="menu-wrap">
             <button class="icon-btn" type="button" id="sel-export" title="Export" aria-label="Export" aria-haspopup="menu" aria-expanded="false" aria-controls="sel-export-menu" data-icon="download"></button>
@@ -291,14 +292,14 @@
     </div>
 
     <footer class="nd-foot">
-      <button class="btn ghost sm" type="button" id="btn-mode" title="Switch view / edit (Alt+P)"></button>
+      <button class="icon-btn" type="button" id="btn-mode" title="Edit (Alt+P)" aria-label="Edit"></button>
       <button class="icon-btn" type="button" id="btn-undo" title="Undo (Ctrl+Z)" aria-label="Undo" data-icon="undo" disabled></button>
       <button class="icon-btn" type="button" id="btn-redo" title="Redo (Ctrl+Shift+Z / Ctrl+Y)" aria-label="Redo" data-icon="redo" disabled></button>
       <button class="icon-btn" type="button" id="btn-info" title="Note info" aria-label="Note info" aria-expanded="false" aria-controls="note-info" data-icon="info"></button>
       <button class="icon-btn" type="button" id="btn-export-note" title="Export this note (.md)" aria-label="Export this note" data-icon="download"></button>
       <button class="icon-btn danger" type="button" id="btn-delete" title="Delete note" aria-label="Delete note" data-icon="trash"></button>
       <span class="grow"></span>
-      <button class="btn ghost" type="button" id="btn-close" title="Close (Esc)">Close</button>
+      <button class="btn ghost" type="button" id="btn-close" title="Close (Esc)">Close</button><!-- phones: Back closes the note -->
     </footer>
   </dialog>
 

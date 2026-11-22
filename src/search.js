@@ -314,6 +314,7 @@ export function createSearch(hooks) {
     const open = document.activeElement === input || !!input.value;
     topbar.classList.toggle('search-open', open);
     meta.hidden = !open;
+    clearBtn.hidden = !open; // ✕ clears the text, or (when empty) leaves search
   }
 
   function renderStatus() {
@@ -499,13 +500,12 @@ export function createSearch(hooks) {
 
   function clearSearch() {
     input.value = '';
-    clearBtn.hidden = true;
     run();
   }
 
   // ----- wiring -----
   input.addEventListener('input', () => {
-    clearBtn.hidden = !input.value;
+    setOpen();
     schedule(st.query && !input.value ? 0 : 120);
   });
   input.addEventListener('keydown', (e) => {
@@ -533,8 +533,12 @@ export function createSearch(hooks) {
   meta.addEventListener('mousedown', (e) => { if (e.target.closest('button')) e.preventDefault(); });
   box.addEventListener('mousedown', (e) => { if (e.target !== input) { e.preventDefault(); input.focus(); } });
   for (const [k, b] of Object.entries(optBtns)) b.addEventListener('click', () => toggle(k));
-  // ✕ clears the query and keeps the cursor in the box (mousedown above keeps focus)
-  clearBtn.addEventListener('click', () => { clearSearch(); input.focus(); });
+  // ✕ clears the query and keeps the cursor in the box (mousedown above keeps focus);
+  // on an empty box it closes the search instead.
+  clearBtn.addEventListener('click', () => {
+    if (input.value) { clearSearch(); input.focus(); } // clear, keep typing
+    else input.blur();                                 // empty: leave search mode
+  });
   $('#btn-copy-matches').addEventListener('click', copyMatches);
   $('#find-prev').addEventListener('click', () => go(-1));
   $('#find-next').addEventListener('click', () => go(1));
@@ -584,7 +588,6 @@ export function createSearch(hooks) {
       cancelInflight();
       killWorker();
       input.value = '';
-      clearBtn.hidden = true;
       Object.assign(st, { query: '', error: null, slow: false, results: null, total: 0, truncated: false, re: null, nav: { items: [], index: 0 } });
       clearHighlights();
       unreveal();

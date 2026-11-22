@@ -67,9 +67,9 @@ The home page shows all notes as cards (Pinned first, then Others). Grid / list 
 | New note | The floating **+** button (bottom right), or <kbd>Alt</kbd>+<kbd>N</kbd>. Empty notes are never saved |
 | View a note | **Single-click** a card (or <kbd>Enter</kbd>). Markdown is rendered and checkboxes can be ticked |
 | Edit a note | **Double-click** a card (or <kbd>Shift</kbd>+<kbd>Enter</kbd>), double-click inside a viewed note, or **Edit** / <kbd>Alt</kbd>+<kbd>P</kbd> |
-| Close a note | <kbd>Esc</kbd>, **Close**, or click outside. A note you emptied is deleted (with **Undo**) |
+| Close a note | <kbd>Esc</kbd>, **Close**, or click outside; on a phone, the system **Back** gesture. A note you emptied is deleted (with **Undo**) |
 | Delete | Trash icon in the note. Instant, with **Undo** |
-| Select several notes | The **✓** on a card (shown on hover), <kbd>Ctrl</kbd>+click, <kbd>Shift</kbd>+click for a range, **long-press** on a phone, <kbd>X</kbd> on a focused card, or <kbd>Ctrl</kbd>+<kbd>A</kbd> on the home page for all shown notes. While selecting, a click/tap toggles. The bar on top can **pin / unpin**, **export** (encrypted backup, .md, .json) or **delete** (with **Undo**) them. <kbd>Esc</kbd> clears the selection. A search narrows the selection to the matches |
+| Select several notes | The **✓** on a card (shown on hover), <kbd>Ctrl</kbd>+click, <kbd>Shift</kbd>+click for a range, **long-press** on a phone, <kbd>X</kbd> on a focused card, or <kbd>Ctrl</kbd>+<kbd>A</kbd> on the home page for all shown notes. While selecting, a click/tap toggles. The bar on top can **copy** them as one plain-text block (clipboard clears after 30 s), **pin / unpin**, **export** (encrypted backup, .md, .json) or **delete** (with **Undo**) them. <kbd>Esc</kbd> clears the selection. A search narrows the selection to the matches |
 | Select text | <kbd>Ctrl</kbd>+<kbd>A</kbd> in an open note selects only the note's text |
 | Lock | Click the **logo**, press <kbd>Esc</kbd> on the home page, or <kbd>Alt</kbd>+<kbd>L</kbd> |
 | Hide a sensitive value | `||4111 1111 1111 1111||` or select text → **Secret** (<kbd>Alt</kbd>+<kbd>H</kbd>) |
@@ -94,7 +94,7 @@ Click the search bar (<kbd>Alt</kbd>+<kbd>S</kbd>): it widens and a second line 
 | Copy icon (<kbd>Alt</kbd>+<kbd>C</kbd>) | Copy every match, one per line (clipboard clears after 30 s) |
 | <kbd>Enter</kbd> / <kbd>Shift</kbd>+<kbd>Enter</kbd> | Open the next / previous matching note |
 | <kbd>Alt</kbd>+<kbd>↓</kbd> / <kbd>Alt</kbd>+<kbd>↑</kbd> | Next / previous match inside the open note (also the arrows in its find bar). Matches in secrets are revealed when you jump to them |
-| ✕ / <kbd>Esc</kbd> | Clear the search (Esc again leaves the box) |
+| ✕ / <kbd>Esc</kbd> | Clear the search; on an empty box ✕ (or Esc again) leaves search |
 
 Search runs in a background worker that is stopped after 1.5 s, so a runaway pattern such as
 `(a+)+$` can't freeze the app. Search terms are never stored.

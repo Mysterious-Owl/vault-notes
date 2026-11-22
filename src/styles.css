@@ -317,12 +317,12 @@ input:focus, select:focus { outline: none; border-color: var(--accent); box-shad
 /* multi-select: a ✓ in the top-right corner (in place of the pin) on hover / while selecting */
 .card-note { -webkit-touch-callout: none; }
 .card-note .cn-check {
-  position: absolute; top: 7px; right: 7px; z-index: 1; pointer-events: auto;
-  display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%;
-  border: 2px solid var(--border-strong); background: var(--surface); color: transparent;
+  position: absolute; top: 8px; right: 8px; z-index: 1; pointer-events: auto;
+  display: grid; place-items: center; width: 19px; height: 19px; border-radius: 50%;
+  border: 1.5px solid var(--border-strong); background: var(--surface); color: transparent;
   opacity: 0; transform: scale(.8); transition: opacity .12s, transform .12s, background .12s, border-color .12s;
 }
-.cn-check .icon { width: 14px; height: 14px; stroke-width: 3.2; }
+.cn-check .icon { width: 11px; height: 11px; stroke-width: 3.4; }
 .card-note .cn-check:hover { border-color: var(--accent); color: var(--muted); }
 @media (hover: hover) {
   .card-note:hover .cn-check { opacity: 1; transform: none; }
@@ -600,7 +600,20 @@ input:focus, select:focus { outline: none; border-color: var(--accent); box-shad
   .brand-name { display: none; }
   .search input { height: 42px; }
   .topbar-search, .topbar.search-open .topbar-search { max-width: none; }
-  .search-meta { flex-wrap: wrap; row-gap: 6px; }
+  /* The open search's option line overlays the gap above the cards (it doesn't push them
+     down): it sits just under the search box, over the top bar's bottom padding + the
+     home page's top padding (8 + 18 = 26px). */
+  .search-meta {
+    position: absolute; left: 0; right: 0; top: calc(100% - 8px); height: 27px; min-height: 0;
+    padding: 1px 10px 2px; gap: 8px; flex-wrap: nowrap;
+    background: color-mix(in srgb, var(--surface) 82%, var(--bg)); border-bottom: 1px solid var(--border);
+  }
+  .topbar.search-open { border-bottom-color: transparent; }
+  .search-opts { padding: 1px; border-radius: 7px; }
+  .opt { height: 20px; width: 26px; font-size: 0.72rem; border-radius: 5px; }
+  .search-meta .icon-btn.sm { width: 24px; height: 24px; }
+  .search-meta .icon-btn.sm .icon { width: 14px; height: 14px; }
+  .search-status { font-size: 0.78rem; }
   .topbar-main > .brand, .top-actions { height: 42px; }
   /* Tapping search slides the logo and settings away so the bar gets the full width;
      they come back when the (empty) search loses focus. */
@@ -617,9 +630,10 @@ input:focus, select:focus { outline: none; border-color: var(--accent); box-shad
   }
   .topbar.search-open .topbar-main > .brand { margin-right: -8px; padding: 0; }  /* cancel the row gap */
   .topbar.search-open .top-actions { margin-left: -8px; }
-  .home { padding: 14px 12px 96px; }
+  .home { padding: 18px 12px 96px; }
   .selbar { padding: 0 6px; gap: 4px; }
-  .card-note .cn-check { top: 5px; right: 5px; }
+  .card-note .cn-check { top: 7px; right: 7px; width: 17px; height: 17px; }
+  .cn-check .icon { width: 10px; height: 10px; }
   .fab { right: 16px; bottom: 16px; width: 56px; height: 56px; }
   .masonry, .mcol { gap: 10px; }
   .card-note { padding: 12px 12px 8px; border-radius: 12px; }
@@ -634,7 +648,12 @@ input:focus, select:focus { outline: none; border-color: var(--accent); box-shad
   .toolbar { padding: 4px 8px 6px; flex-wrap: nowrap; overflow-x: auto; }
   #note-body, .note-mirror { padding: 8px 16px 24px; }
   .note-dialog .preview { padding: 6px 16px 18px; }
-  .nd-meta { padding: 6px 16px; }
+  .nd-meta { padding: 4px 16px; }
+  .kb-open .note-dialog .nd-meta { display: none; } /* keyboard open: give the note that room */
+  /* compact footer; no Close button — the system Back gesture closes the note */
+  .nd-foot { padding: 2px 8px 3px; gap: 0; }
+  .nd-foot .icon-btn { width: 40px; height: 38px; }
+  #btn-close { display: none; }
   #note-edited { display: none; }
   .find-bar { right: 52px; }
   .card { padding: 26px 20px; }

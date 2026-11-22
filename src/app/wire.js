@@ -98,6 +98,9 @@ export function wireApp() {
     else closeNote();
   });
   dlg.addEventListener('close', () => { if (S.currentId) closeNote(); });     // closed any other way
+  window.addEventListener('popstate', () => { // Back gesture / button while a note is open
+    if (dlg.open && !history.state?.vnNote) closeNote();
+  });
   dlg.addEventListener('click', (e) => { if (e.target === dlg) closeNote(); }); // backdrop
   $('#preview').addEventListener('dblclick', (e) => {
     if (e.target.closest('a, button, input, .secret')) return;
@@ -163,6 +166,22 @@ export function wireApp() {
 
   // Selection → "Selected N chars · M words" in the footer
   document.addEventListener('selectionchange', () => { if (dlg.open) scheduleMeta(); });
+  // A phone's "Select all" (or a drag past the note) would select the whole page: keep the
+  // selection inside the note text while a note is being viewed.
+  document.addEventListener('selectionchange', () => {
+    if (!dlg.open || S.mode !== 'view') return;
+    const sel = window.getSelection();
+    if (!sel.rangeCount || sel.isCollapsed) return;
+    const preview = $('#preview');
+    const r = sel.getRangeAt(0);
+    if (preview.contains(r.commonAncestorContainer) || !r.intersectsNode(preview)) return;
+    const inside = document.createRange();
+    inside.selectNodeContents(preview);
+    if (r.compareBoundaryPoints(Range.START_TO_START, inside) < 0) r.setStart(inside.startContainer, inside.startOffset);
+    if (r.compareBoundaryPoints(Range.END_TO_END, inside) > 0) r.setEnd(inside.endContainer, inside.endOffset);
+    sel.removeAllRanges();
+    sel.addRange(r);
+  });
   for (const el of [body, $('#note-title')]) {
     for (const ev of ['select', 'selectionchange', 'keyup', 'mouseup', 'blur']) el.addEventListener(ev, () => scheduleMeta());
   }
@@ -254,17 +273,26 @@ export function wireApp() {
   const vv = window.visualViewport;
   if (vv) {
     let raf = 0;
+    let full = { w: 0, h: 0 }; // tallest visible height seen at this width = keyboard closed
     const fit = () => {
       cancelAnimationFrame(raf);
       raf = requestAnimationFrame(() => {
-        const root = document.documentElement.style;
-        root.setProperty('--vvh', `${Math.round(vv.height)}px`);
-        root.setProperty('--vvtop', `${Math.round(vv.offsetTop)}px`);
+        const root = document.documentElement;
+        root.style.setProperty('--vvh', `${Math.round(vv.height)}px`);
+        root.style.setProperty('--vvtop', `${Math.round(vv.offsetTop)}px`);
+        if (Math.round(vv.width) !== full.w) full = { w: Math.round(vv.width), h: vv.height };
+        full.h = Math.max(full.h, vv.height);
+        const a = document.activeElement;
+        const typing = !!a && (a.tagName === 'TEXTAREA' || (a.tagName === 'INPUT' && a.type !== 'checkbox'));
+        // keyboard open: hide the "Encrypted · saved" line so the note gets the room
+        root.classList.toggle('kb-open', typing && full.h - vv.height > 120);
         if (dlg.open) keepCaretVisible();
       });
     };
     vv.addEventListener('resize', fit);
     vv.addEventListener('scroll', fit);
+    document.addEventListener('focusin', fit);
+    document.addEventListener('focusout', fit);
     fit();
   }
 

@@ -1,12 +1,12 @@
 // Vault Notes — Selecting several notes on the home page and acting on them together
 // (pin / unpin, export, delete). Selection lives in memory only and is cleared on lock.
 
-import { $, $$, toast } from '../util.js';
+import { $, $$, copySensitive, toast } from '../util.js';
 import { S } from './state.js';
-import { renderList } from './grid.js';
+import { renderList, sortedNotes } from './grid.js';
 import { payloadOf, queueWrite } from './store.js';
 import { removeNotes } from './editor.js';
-import { doExport } from './export.js';
+import { doExport, noteToMd } from './export.js';
 
 /** Notes that can't be decrypted (or were never saved) are not selectable. */
 const selectable = (id) => {
@@ -119,6 +119,14 @@ function deleteSelected() {
   removeNotes(ids); // Undo toast restores them
 }
 
+/** Copy the selected notes (in display order) as one plain-text block; the clipboard clears after 30 s. */
+function copySelected() {
+  const notes = sortedNotes().filter((n) => S.selected.has(n.id));
+  if (!notes.length) return;
+  clearSelection();
+  copySensitive(notes.map(noteToMd).join('\n---\n\n'), `Copied ${notes.length} note${notes.length === 1 ? '' : 's'}`);
+}
+
 function exportSelected(kind) {
   const ids = [...S.selected];
   closeMenu();
@@ -129,6 +137,7 @@ function exportSelected(kind) {
 export function wireSelection() {
   $('#sel-clear').addEventListener('click', clearSelection);
   $('#sel-all').addEventListener('click', selectAll);
+  $('#sel-copy').addEventListener('click', copySelected);
   $('#sel-pin').addEventListener('click', pinSelected);
   $('#sel-delete').addEventListener('click', deleteSelected);
   $('#sel-export').addEventListener('click', (e) => {
