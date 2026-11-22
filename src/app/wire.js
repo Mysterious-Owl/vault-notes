@@ -8,6 +8,7 @@ import { columnCount, renderList, scheduleList, setLayout } from './grid.js';
 import { closeNote, deleteCurrent, editAtPoint, keepCaretVisible, markDirty, newNote, openNote, recordHistory, scheduleMeta, setMode, syncMirror, toggleInfo, undoRedo, updateMeta } from './editor.js';
 import { applyMd, handleListEnter, insertText } from './mdtools.js';
 import { doExport } from './export.js';
+import { clearSelection, closeMenu, selectAll, selectRange, selecting, toggleSelect, wireSelection } from './select.js';
 
 // ---------- app wiring ----------
 export function wireApp() {
@@ -18,19 +19,57 @@ export function wireApp() {
   $('#btn-fab').addEventListener('click', () => newNote());
   for (const b of $$('#set-layout [data-layout]')) b.addEventListener('click', () => setLayout(b.dataset.layout));
 
-  // cards: single click = view, double click = edit
+  // cards: single click = view, double click = edit.
+  // Selecting: the ✓ on a card, Ctrl/⌘+click, Shift+click (range) or a long-press on touch;
+  // while anything is selected, a click/tap toggles instead of opening.
+  wireSelection();
+  let press = null; // pending long-press {x, y, timer}
+  const cancelPress = () => { if (press) { clearTimeout(press.timer); press = null; } };
   for (const grid of [$('#grid-pinned'), $('#grid-others')]) {
     grid.addEventListener('click', (e) => {
       const card = e.target.closest('.card-note');
       if (!card) return;
+      const id = card.dataset.id;
       clearTimeout(S.clickTimer);
-      if (e.detail >= 2) { openNote(card.dataset.id, 'edit'); return; }
-      S.clickTimer = setTimeout(() => openNote(card.dataset.id, 'view'), 220);
+      if (Date.now() < S.lpUntil) { S.lpUntil = 0; return; } // the long-press already selected it
+      if (e.shiftKey && (selecting() || S.selAnchor)) { selectRange(id); return; }
+      if (selecting() || e.ctrlKey || e.metaKey || e.target.closest('.cn-check')) { toggleSelect(id); return; }
+      if (e.detail >= 2) { openNote(id, 'edit'); return; }
+      S.clickTimer = setTimeout(() => openNote(id, 'view'), 220);
     });
     grid.addEventListener('keydown', (e) => {
       const card = e.target.closest('.card-note');
       if (!card) return;
-      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openNote(card.dataset.id, e.shiftKey ? 'edit' : 'view'); }
+      const id = card.dataset.id;
+      const plain = !e.ctrlKey && !e.metaKey && !e.altKey;
+      if (plain && (e.key === 'x' || (selecting() && (e.key === 'Enter' || e.key === ' ')))) {
+        e.preventDefault();
+        if (e.shiftKey && e.key !== 'x') selectRange(id); else toggleSelect(id);
+        return;
+      }
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openNote(id, e.shiftKey ? 'edit' : 'view'); }
+    });
+    // long-press (touch / pen) selects a note
+    grid.addEventListener('pointerdown', (e) => {
+      cancelPress();
+      const card = e.target.closest('.card-note');
+      if (!card || e.pointerType === 'mouse') return;
+      press = {
+        x: e.clientX, y: e.clientY,
+        timer: setTimeout(() => {
+          press = null;
+          clearTimeout(S.clickTimer);
+          S.lpUntil = Date.now() + 700;
+          toggleSelect(card.dataset.id);
+        }, 450),
+      };
+    });
+    grid.addEventListener('pointermove', (e) => {
+      if (press && Math.hypot(e.clientX - press.x, e.clientY - press.y) > 10) cancelPress();
+    });
+    for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) grid.addEventListener(ev, cancelPress);
+    grid.addEventListener('contextmenu', (e) => { // no "copy/share" menu on long-press
+      if (press || Date.now() < S.lpUntil) e.preventDefault();
     });
   }
   // re-flow the masonry when the column count changes
@@ -160,10 +199,31 @@ export function wireApp() {
     // Esc on the home page locks (Esc inside the note dialog closes it — see 'cancel').
     if (e.key === 'Escape' && !e.defaultPrevented && !mod && !e.altKey) {
       if ($$('dialog[open]').length) return;
+      if (selecting()) { // first Esc closes the export menu, then clears the selection
+        e.preventDefault();
+        if (!closeMenu()) clearSelection();
+        return;
+      }
       const a = document.activeElement;
       if (a && a.id === 'search') { a.blur(); return; } // first Esc leaves the search box
       e.preventDefault();
       lock();
+      return;
+    }
+    // Ctrl+A: only the note's text (not the whole page); on the home page, every shown note.
+    if (mod && !e.shiftKey && !e.altKey && e.code === 'KeyA') {
+      const a = document.activeElement;
+      if (a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA')) return; // that field only (native)
+      e.preventDefault();
+      const open = $$('dialog[open]');
+      if (!open.length) { selectAll(); return; }
+      const top = open[open.length - 1];
+      if (top === dlg && S.mode === 'edit') { const ta = $('#note-body'); ta.focus(); ta.select(); return; }
+      const range = document.createRange();
+      range.selectNodeContents(top === dlg ? $('#preview') : top);
+      const sel = window.getSelection();
+      sel.removeAllRanges();
+      sel.addRange(range);
       return;
     }
     if (alt && e.code === 'KeyL') { e.preventDefault(); lock(); return; }
@@ -187,6 +247,26 @@ export function wireApp() {
     // Alt+C copy matches, Alt+↓/↑ next/previous match in the open note
     if (alt && search?.shortcut(e.code)) e.preventDefault();
   });
+
+  // Phones: the on-screen keyboard shrinks only the *visual* viewport (iOS, older Android),
+  // which would leave the bottom of a full-screen note hidden behind it with no way to
+  // scroll there. Size the dialog to the visible area and keep the caret in view.
+  const vv = window.visualViewport;
+  if (vv) {
+    let raf = 0;
+    const fit = () => {
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(() => {
+        const root = document.documentElement.style;
+        root.setProperty('--vvh', `${Math.round(vv.height)}px`);
+        root.setProperty('--vvtop', `${Math.round(vv.offsetTop)}px`);
+        if (dlg.open) keepCaretVisible();
+      });
+    };
+    vv.addEventListener('resize', fit);
+    vv.addEventListener('scroll', fit);
+    fit();
+  }
 
   window.addEventListener('online', () => { if (S.pending) setStatus('saving'); });
   window.addEventListener('offline', () => { if (S.pending || S.dirty) setStatus('saving'); });

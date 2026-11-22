@@ -313,6 +313,49 @@ input:focus, select:focus { outline: none; border-color: var(--accent); box-shad
 .card-note.broken { border-color: color-mix(in srgb, var(--danger) 40%, transparent); }
 .cn-pin { position: absolute; top: 11px; right: 11px; color: var(--accent); display: grid; }
 .cn-pin .icon { width: 15px; height: 15px; }
+
+/* multi-select: a ✓ in the top-right corner (in place of the pin) on hover / while selecting */
+.card-note { -webkit-touch-callout: none; }
+.card-note .cn-check {
+  position: absolute; top: 7px; right: 7px; z-index: 1; pointer-events: auto;
+  display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%;
+  border: 2px solid var(--border-strong); background: var(--surface); color: transparent;
+  opacity: 0; transform: scale(.8); transition: opacity .12s, transform .12s, background .12s, border-color .12s;
+}
+.cn-check .icon { width: 14px; height: 14px; stroke-width: 3.2; }
+.card-note .cn-check:hover { border-color: var(--accent); color: var(--muted); }
+@media (hover: hover) {
+  .card-note:hover .cn-check { opacity: 1; transform: none; }
+  .card-note:hover .cn-pin { opacity: 0; }
+}
+.card-note:focus-visible .cn-check, .home.selecting .cn-check { opacity: 1; transform: none; }
+.card-note:focus-visible .cn-pin, .home.selecting .cn-pin { opacity: 0; }
+.card-note.selected { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); background: color-mix(in srgb, var(--accent) 7%, var(--surface)); }
+.card-note.selected .cn-check { background: var(--accent); border-color: var(--accent); color: #fff; }
+
+/* selection bar: covers the top bar while notes are selected */
+.selbar {
+  position: absolute; inset: 0; z-index: 3; display: flex; align-items: center; gap: 10px;
+  padding: 0 16px; background: var(--surface); border-bottom: 1px solid var(--accent);
+  animation: rise .14s ease both;
+}
+.sel-count { font-size: 1rem; font-weight: 650; white-space: nowrap; }
+.selbar-actions { margin-left: auto; gap: 2px; align-items: center; }
+.menu-wrap { position: relative; }
+.menu {
+  position: absolute; right: 0; top: calc(100% + 6px); z-index: 30; min-width: 210px;
+  display: flex; flex-direction: column; padding: 6px; border-radius: 12px;
+  background: var(--surface); border: 1px solid var(--border-strong); box-shadow: var(--shadow);
+  animation: rise .12s ease both;
+}
+.menu button {
+  display: flex; align-items: center; gap: 10px; padding: 9px 12px; border: 0; border-radius: 8px;
+  background: none; color: var(--text); font: inherit; font-size: 0.9rem; text-align: left; white-space: nowrap;
+}
+.menu button:hover, .menu button:focus-visible { background: var(--surface-2); outline: none; }
+.menu button > span { display: grid; color: var(--muted); }
+.menu .icon { width: 16px; height: 16px; }
+.home:focus { outline: none; }
 .cn-title {
   font-size: 1rem; font-weight: 650; margin: 0 22px 6px 0; overflow-wrap: anywhere; line-height: 1.35;
   text-transform: none; letter-spacing: normal; color: var(--text);
@@ -575,12 +618,18 @@ input:focus, select:focus { outline: none; border-color: var(--accent); box-shad
   .topbar.search-open .topbar-main > .brand { margin-right: -8px; padding: 0; }  /* cancel the row gap */
   .topbar.search-open .top-actions { margin-left: -8px; }
   .home { padding: 14px 12px 96px; }
+  .selbar { padding: 0 6px; gap: 4px; }
+  .card-note .cn-check { top: 5px; right: 5px; }
   .fab { right: 16px; bottom: 16px; width: 56px; height: 56px; }
   .masonry, .mcol { gap: 10px; }
   .card-note { padding: 12px 12px 8px; border-radius: 12px; }
   .cn-title { font-size: 0.95rem; }
   .cn-body { font-size: 0.86rem; max-height: 260px; }
-  .note-dialog { width: 100vw; height: 100dvh; max-height: none; border-radius: 0; border: 0; margin: 0; }
+  /* full screen, but only the part above the on-screen keyboard (--vv* come from visualViewport) */
+  .note-dialog {
+    width: 100vw; height: var(--vvh, 100dvh); max-height: none; border-radius: 0; border: 0; margin: 0;
+    inset: var(--vvtop, 0px) 0 auto 0;
+  }
   .nd-head { padding: 10px 8px 2px 16px; }
   .toolbar { padding: 4px 8px 6px; flex-wrap: nowrap; overflow-x: auto; }
   #note-body, .note-mirror { padding: 8px 16px 24px; }

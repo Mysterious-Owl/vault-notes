@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
   <meta name="referrer" content="no-referrer">
   <meta name="color-scheme" content="dark light">
   <meta name="theme-color" content="#0b0d12">
@@ -190,9 +190,27 @@
           <button class="icon-btn" type="button" id="btn-settings" title="Settings" aria-label="Settings" data-icon="settings"></button>
         </div>
       </div>
+      <!-- multi-select: covers the top bar while notes are selected -->
+      <div class="selbar" id="selbar" role="toolbar" aria-label="Selected notes" hidden>
+        <button class="icon-btn" type="button" id="sel-clear" title="Clear selection (Esc)" aria-label="Clear selection" data-icon="x"></button>
+        <strong class="sel-count" id="sel-count" aria-live="polite">0 selected</strong>
+        <div class="row selbar-actions">
+          <button class="icon-btn" type="button" id="sel-all" title="Select all (Ctrl+A)" aria-label="Select all" data-icon="checks"></button>
+          <button class="icon-btn" type="button" id="sel-pin" title="Pin" aria-label="Pin" data-icon="pin"></button>
+          <div class="menu-wrap">
+            <button class="icon-btn" type="button" id="sel-export" title="Export" aria-label="Export" aria-haspopup="menu" aria-expanded="false" aria-controls="sel-export-menu" data-icon="download"></button>
+            <div class="menu" id="sel-export-menu" role="menu" hidden>
+              <button type="button" role="menuitem" data-sel-export="encrypted"><span data-icon="lock"></span>Encrypted backup</button>
+              <button type="button" role="menuitem" data-sel-export="all-md"><span data-icon="note"></span>Markdown (.md)</button>
+              <button type="button" role="menuitem" data-sel-export="all-json"><span data-icon="code"></span>JSON (.json)</button>
+            </div>
+          </div>
+          <button class="icon-btn danger" type="button" id="sel-delete" title="Delete" aria-label="Delete" data-icon="trash"></button>
+        </div>
+      </div>
     </header>
 
-    <main class="home" id="home">
+    <main class="home" id="home" tabindex="-1">
       <section id="sec-pinned" class="home-sec" hidden>
         <h2 class="sec-label">Pinned</h2>
         <div class="masonry" id="grid-pinned"></div>
@@ -207,6 +225,7 @@
         <p id="home-empty-text">Notes you add appear here</p>
         <dl class="shortcuts">
           <div><dt>Click / double-click</dt><dd>View / edit a note</dd></div>
+          <div><dt><kbd>Ctrl</kbd>+click · long-press</dt><dd>Select notes</dd></div>
           <div><dt><kbd>Alt</kbd>+<kbd>N</kbd></dt><dd>New note</dd></div>
           <div><dt><kbd>Alt</kbd>+<kbd>S</kbd></dt><dd>Search (<kbd>Alt</kbd>+<kbd>R</kbd> regex)</dd></div>
           <div><dt><kbd>Esc</kbd></dt><dd>Close note · on home: lock</dd></div>

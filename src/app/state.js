@@ -45,6 +45,10 @@ export const S = {
   discreteNext: false,  // next recorded edit is its own undo step (toolbar, checkbox…)
   metaRaf: 0,
   clickTimer: null,     // pending single-click (waits to see if it becomes a double-click)
+  selected: new Set(),  // ids of notes selected on the home page (multi-select)
+  selAnchor: null,      // last toggled note (Shift+click selects the range from here)
+  shownIds: [],         // ids on the home page, in display order
+  lpUntil: 0,           // a long-press just selected a note: ignore the click that follows
 };
 
 // Undo/redo per note for this unlocked session — memory only, wiped on lock.

@@ -23,9 +23,15 @@ export async function confirmPlaintext() {
   });
 }
 
-export async function doExport(kind) {
+/**
+ * kind: 'encrypted' | 'all-md' | 'all-json' | 'note-md' (the open note).
+ * ids: limit to these notes (multi-select); otherwise every note.
+ */
+export async function doExport(kind, { ids = null } = {}) {
   saveNow();
-  const notes = sortedNotes().filter((n) => !n.broken);
+  const only = ids ? new Set(ids) : null;
+  const notes = sortedNotes().filter((n) => !n.broken && (!only || only.has(n.id)));
+  const base = only ? `vault-notes-${notes.length}-selected-${today()}` : `vault-notes-${today()}`;
 
   if (kind === 'encrypted') {
     try {
@@ -43,12 +49,12 @@ export async function doExport(kind) {
           dek: 'AES-256-GCM unwrap(wrappedKey, iv=wrapIv, aad="vault-notes:vault:v1:{uid}")',
           notes: 'AES-256-GCM decrypt(ct, iv, aad="vault-notes:note:v1:{uid}:{id}") -> JSON {title, body, pinned, created, modified (epoch ms)} (space-padded)',
         },
-        notes: snap.docs.map((d) => {
+        notes: snap.docs.filter((d) => !only || only.has(d.id)).map((d) => {
           const x = d.data();
           return { id: d.id, v: x.v, iv: x.iv, ct: x.ct, createdAt: toDate(x.createdAt).toISOString(), updatedAt: toDate(x.updatedAt).toISOString() };
         }),
       };
-      download(`vault-notes-encrypted-${today()}.json`, JSON.stringify(out, null, 2), 'application/json');
+      download(only ? `${base}-encrypted.json` : `vault-notes-encrypted-${today()}.json`, JSON.stringify(out, null, 2), 'application/json');
       toast('Encrypted backup downloaded.', 'ok');
     } catch (err) {
       console.error(err);
@@ -64,13 +70,14 @@ export async function doExport(kind) {
     if (!n) return;
     download(`${slug(displayTitle(n))}.md`, noteToMd(n), 'text/markdown;charset=utf-8');
   } else if (kind === 'all-md') {
-    download(`vault-notes-${today()}.md`, notes.map(noteToMd).join('\n---\n\n'), 'text/markdown;charset=utf-8');
+    if (only && notes.length === 1) download(`${slug(displayTitle(notes[0]))}.md`, noteToMd(notes[0]), 'text/markdown;charset=utf-8');
+    else download(`${base}.md`, notes.map(noteToMd).join('\n---\n\n'), 'text/markdown;charset=utf-8');
   } else if (kind === 'all-json') {
     const out = notes.map((n) => ({
       id: n.id, title: n.title, body: n.body, pinned: n.pinned,
       createdAt: n.createdAt.toISOString(), updatedAt: n.updatedAt.toISOString(),
     }));
-    download(`vault-notes-${today()}.json`, JSON.stringify(out, null, 2), 'application/json');
+    download(`${base}.json`, JSON.stringify(out, null, 2), 'application/json');
   }
 }
 

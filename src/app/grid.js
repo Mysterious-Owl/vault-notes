@@ -4,6 +4,7 @@ import { renderMarkdown } from '../markdown.js';
 import { $, $$, fmtDate, fmtFull, h } from '../util.js';
 import { icon } from '../icons.js';
 import { S, prefs, savePrefs, search } from './state.js';
+import { syncSelection } from './select.js';
 
 // ---------- home grid ----------
 export const CARD_MIN = 240;  // px — minimum card column width
@@ -41,6 +42,7 @@ export function buildCard(n, filtering) {
     return card;
   }
   if (n.pinned) card.append(h('span', { class: 'cn-pin', title: 'Pinned' }, icon('pin')));
+  card.append(h('span', { class: 'cn-check', title: 'Select', 'aria-hidden': 'true' }, icon('check')));
   if (n.title.trim()) card.append(h('h3', { class: 'cn-title' }, filtering ? search.titleNodes(n, n.title) : n.title));
   const snip = filtering ? search.snippetNodes(n) : null;
   if (snip) card.append(h('p', { class: 'cn-snippet' }, snip));
@@ -116,11 +118,23 @@ export function renderList() {
   const pinned = shown.filter((n) => n.pinned);
   const others = shown.filter((n) => !n.pinned);
 
+  S.shownIds = shown.map((n) => n.id);
+
+  // Re-laying out empties the grids for a moment, which would clamp the page's scroll
+  // position to the top and drop focus from a card: keep both.
+  const home = $('#home');
+  const scroll = home.scrollTop;
+  const focused = home.contains(document.activeElement) ? document.activeElement : null;
+
   $('#note-count').textContent = `${all.length} note${all.length === 1 ? '' : 's'}`;
   $('#sec-pinned').hidden = !pinned.length;
   $('#lbl-others').hidden = !pinned.length || !others.length;
   layoutGrid($('#grid-pinned'), pinned.map((n) => cardFor(n, filtering)));
   layoutGrid($('#grid-others'), others.map((n) => cardFor(n, filtering)));
+
+  if (home.scrollTop !== scroll) home.scrollTop = scroll;
+  if (focused && focused.isConnected && document.activeElement !== focused) focused.focus({ preventScroll: true });
+  syncSelection();
 
   $('#home-empty').hidden = shown.length > 0;
   $('#home-empty-text').textContent = filtering ? search.emptyMessage() : 'Notes you add appear here';

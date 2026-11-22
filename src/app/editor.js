@@ -328,23 +328,37 @@ export function newNote(initialBody = '') {
   openNote(id, 'edit');
 }
 
+/** Delete one note immediately; Undo re-creates it (we still hold the plaintext in memory). */
 export function removeNote(id, { message = 'Note deleted.', restore = null } = {}) {
-  const n = S.notes.get(id);
-  if (!n) return;
-  const snapshot = { ...n, ...(restore || {}), unsaved: false };
-  S.notes.delete(id);
-  queueDelete(id);
+  removeNotes([id], { message, restore });
+}
+
+/** Delete several notes at once (multi-select) with a single Undo. */
+export function removeNotes(ids, { message = null, restore = null } = {}) {
+  const snapshots = [];
+  for (const id of ids) {
+    const n = S.notes.get(id);
+    if (!n || n.broken) continue;
+    snapshots.push({ ...n, ...(restore || {}), unsaved: false });
+    S.notes.delete(id);
+    queueDelete(id);
+  }
+  if (!snapshots.length) return;
   renderList();
   const epoch = S.epoch;
-  toast(message, 'info', 8000, {
+  const count = snapshots.length;
+  toast(message || (count === 1 ? 'Note deleted.' : `${count} notes deleted.`), 'info', 8000, {
     label: 'Undo',
     fn: () => {
-      if (!S.key || epoch !== S.epoch || isEmptyNote(snapshot)) return;
-      S.notes.set(id, snapshot);
-      queueWrite(id, payloadOf(snapshot), true).catch((err) => {
-        console.error(err);
-        toast('Could not restore the note.', 'error');
-      });
+      if (!S.key || epoch !== S.epoch) return;
+      for (const snapshot of snapshots) {
+        if (isEmptyNote(snapshot)) continue;
+        S.notes.set(snapshot.id, snapshot);
+        queueWrite(snapshot.id, payloadOf(snapshot), true).catch((err) => {
+          console.error(err);
+          toast('Could not restore the note.', 'error');
+        });
+      }
       renderList();
       search?.notesChanged();
     },

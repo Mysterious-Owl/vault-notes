@@ -10,6 +10,7 @@ import { busy, msg, showScreen } from './ui.js';
 import { vaultRef } from './auth.js';
 import { saveNow, startSync } from './store.js';
 import { cardCache, renderList } from './grid.js';
+import { clearSelection } from './select.js';
 import { resetEditor } from './editor.js';
 
 // ---------- vault ----------
@@ -165,6 +166,7 @@ export async function lock(message, silent = false) {
   $('#grid-others').replaceChildren();
   cardCache.clear();
   noteHistory.clear(); // undo history holds old note versions
+  clearSelection();
   resetEditor();
   search?.reset(); // also terminates the worker holding decrypted text
   if (!silent) {

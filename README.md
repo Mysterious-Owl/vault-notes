@@ -69,6 +69,8 @@ The home page shows all notes as cards (Pinned first, then Others). Grid / list 
 | Edit a note | **Double-click** a card (or <kbd>Shift</kbd>+<kbd>Enter</kbd>), double-click inside a viewed note, or **Edit** / <kbd>Alt</kbd>+<kbd>P</kbd> |
 | Close a note | <kbd>Esc</kbd>, **Close**, or click outside. A note you emptied is deleted (with **Undo**) |
 | Delete | Trash icon in the note. Instant, with **Undo** |
+| Select several notes | The **✓** on a card (shown on hover), <kbd>Ctrl</kbd>+click, <kbd>Shift</kbd>+click for a range, **long-press** on a phone, <kbd>X</kbd> on a focused card, or <kbd>Ctrl</kbd>+<kbd>A</kbd> on the home page for all shown notes. While selecting, a click/tap toggles. The bar on top can **pin / unpin**, **export** (encrypted backup, .md, .json) or **delete** (with **Undo**) them. <kbd>Esc</kbd> clears the selection. A search narrows the selection to the matches |
+| Select text | <kbd>Ctrl</kbd>+<kbd>A</kbd> in an open note selects only the note's text |
 | Lock | Click the **logo**, press <kbd>Esc</kbd> on the home page, or <kbd>Alt</kbd>+<kbd>L</kbd> |
 | Hide a sensitive value | `||4111 1111 1111 1111||` or select text → **Secret** (<kbd>Alt</kbd>+<kbd>H</kbd>) |
 | Reveal / copy a secret | Click it to reveal. Use the copy icon to copy (the clipboard clears after 30 s) |
