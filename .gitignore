@@ -7,3 +7,5 @@ dist/
 samples/
 *.csv
 *.tsv
+tests/.dist/
+tests/output/

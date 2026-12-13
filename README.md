@@ -182,9 +182,29 @@ src/styles.css           UI
 public/                  favicon, PWA manifest + icons
 firestore.rules          server-side security
 firebase.json            hosting, security headers, auth provider, Firestore location
+tests/                   browser test suites (see below)
 ```
+
+## Tests
+
+```
+npm test                    # all suites
+npm test -- tags undo       # only some suites
+```
+
+`npm test` builds the real app in production mode with Firebase replaced by in-memory fakes
+(`tests/fakes/`), serves it on http://localhost:5174 with the exact security headers from
+`firebase.json` (CSP, Trusted Types, COOP/COEP), and drives it in headless Chrome with
+puppeteer-core. Each run uses a fresh browser profile and never touches the real Firebase
+project. Chrome is found automatically; set `CHROME_PATH` to use another Chrome/Chromium.
+Screenshots go to `tests/output/` (git-ignored).
+
+Suites (`tests/suites/`): `e2e` (main flows, search, undo, layout, lock), `bio` (fingerprint
+unlock with a virtual authenticator), `fallback` (search when the worker can't start),
+`info`, `keyboard`, `mobile-search`, `offline` (service worker + cached vault), `phone`,
+`select` (multi-select), `tags`, `undo`.
 
 ## Roadmap
 
-See [PLAN.md](PLAN.md#8-roadmap--later): restore from encrypted backup, tags, Argon2id,
+See [PLAN.md](PLAN.md#8-roadmap--later): restore from encrypted backup, Argon2id,
 recovery key.
