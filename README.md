@@ -65,7 +65,7 @@ The home page shows all notes as cards (Pinned first, then Others). Grid / list 
 | Action | How |
 |---|---|
 | New note | The floating **+** button (bottom right), or <kbd>Alt</kbd>+<kbd>N</kbd>. Empty notes are never saved |
-| View a note | **Single-click** a card (or <kbd>Enter</kbd>). Markdown is rendered and checkboxes can be ticked |
+| View a note | **Single-click** a card (or <kbd>Enter</kbd>). Markdown is rendered; tap anywhere on a checklist line to tick it. Opening a note to view never pops up the keyboard |
 | Edit a note | **Double-click** a card (or <kbd>Shift</kbd>+<kbd>Enter</kbd>), double-click inside a viewed note, or **Edit** / <kbd>Alt</kbd>+<kbd>P</kbd> |
 | Close a note | <kbd>Esc</kbd>, **Close**, or click outside; on a phone, the system **Back** gesture. A note you emptied is deleted (with **Undo**) |
 | Delete | Trash icon in the note. Instant, with **Undo** |
@@ -77,7 +77,8 @@ The home page shows all notes as cards (Pinned first, then Others). Grid / list 
 | Bold / italic / link | <kbd>Ctrl</kbd>+<kbd>B</kbd> / <kbd>Ctrl</kbd>+<kbd>I</kbd> / <kbd>Alt</kbd>+<kbd>K</kbd> |
 | Undo / redo | <kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd> or <kbd>Ctrl</kbd>+<kbd>Y</kbd>, or the ↶ ↷ buttons. Covers typing, formatting, ticked checkboxes and title changes. History lives in memory for this session only (never stored, never synced) and is wiped on lock |
 | Character / word count | Footer of the open note; select text to also see the selection's count |
-| Note info | ⓘ in the note's footer: created, last edited, characters, words, lines, reading time, checklist progress, hidden secrets, links, pinned, encrypted size |
+| Tags | **Add tag** under the title: Enter, comma or Tab adds one (a leading # is dropped), Backspace on an empty box removes the last, ✕ removes any. Suggestions come from tags you already use (prefix matches first, then most used). Tags are encrypted with the note and shown on its card |
+| Note info | ⓘ in the note's footer: created, last edited, characters, words, lines, reading time, checklist progress, hidden secrets, links, tags, pinned, encrypted size |
 | Auto-lock | Settings → 1 to 30 minutes of inactivity (default 5) |
 | Export | Download icon in a note (that note as `.md`), or Settings → **Export & backup** (all `.md`, all `.json`, **Encrypted backup**) |
 | Change passphrase | Settings (needs your account password and the current passphrase) |

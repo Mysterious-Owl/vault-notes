@@ -11,7 +11,8 @@ import { displayTitle, sortedNotes } from './grid.js';
 // ---------- export ----------
 export function noteToMd(n) {
   const title = n.title.trim();
-  return `${title ? `# ${title}\n\n` : ''}${n.body}`.trimEnd() + '\n';
+  const tags = n.tags?.length ? `Tags: ${n.tags.map((t) => `#${t.replace(/\s+/g, '-')}`).join(' ')}\n\n` : '';
+  return `${title ? `# ${title}\n\n` : ''}${tags}${n.body}`.trimEnd() + '\n';
 }
 
 export async function confirmPlaintext() {
@@ -47,7 +48,7 @@ export async function doExport(kind, { ids = null } = {}) {
         scheme: {
           kek: 'PBKDF2-SHA256(passphrase.normalize("NFKC"), salt, iter) -> AES-256',
           dek: 'AES-256-GCM unwrap(wrappedKey, iv=wrapIv, aad="vault-notes:vault:v1:{uid}")',
-          notes: 'AES-256-GCM decrypt(ct, iv, aad="vault-notes:note:v1:{uid}:{id}") -> JSON {title, body, pinned, created, modified (epoch ms)} (space-padded)',
+          notes: 'AES-256-GCM decrypt(ct, iv, aad="vault-notes:note:v1:{uid}:{id}") -> JSON {title, body, pinned, tags?, created, modified (epoch ms)} (space-padded)',
         },
         notes: snap.docs.filter((d) => !only || only.has(d.id)).map((d) => {
           const x = d.data();
@@ -74,7 +75,7 @@ export async function doExport(kind, { ids = null } = {}) {
     else download(`${base}.md`, notes.map(noteToMd).join('\n---\n\n'), 'text/markdown;charset=utf-8');
   } else if (kind === 'all-json') {
     const out = notes.map((n) => ({
-      id: n.id, title: n.title, body: n.body, pinned: n.pinned,
+      id: n.id, title: n.title, body: n.body, pinned: n.pinned, tags: n.tags || [],
       createdAt: n.createdAt.toISOString(), updatedAt: n.updatedAt.toISOString(),
     }));
     download(`${base}.json`, JSON.stringify(out, null, 2), 'application/json');

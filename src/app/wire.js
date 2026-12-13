@@ -8,6 +8,7 @@ import { columnCount, renderList, scheduleList, setLayout } from './grid.js';
 import { closeNote, deleteCurrent, editAtPoint, keepCaretVisible, markDirty, newNote, openNote, recordHistory, scheduleMeta, setMode, syncMirror, toggleInfo, undoRedo, updateMeta } from './editor.js';
 import { applyMd, handleListEnter, insertText } from './mdtools.js';
 import { doExport } from './export.js';
+import { wireTags } from './tags.js';
 import { clearSelection, closeMenu, selectAll, selectRange, selecting, toggleSelect, wireSelection } from './select.js';
 
 // ---------- app wiring ----------
@@ -103,9 +104,19 @@ export function wireApp() {
   });
   dlg.addEventListener('click', (e) => { if (e.target === dlg) closeNote(); }); // backdrop
   $('#preview').addEventListener('dblclick', (e) => {
-    if (e.target.closest('a, button, input, .secret')) return;
+    if (e.target.closest('a, button, input, .secret, li.task')) return; // a task line toggles instead
     editAtPoint(e);
   });
+  // Tapping anywhere on a checklist line ticks it (not only the small box).
+  $('#preview').addEventListener('click', (e) => {
+    if (e.detail > 1 || e.target.closest('a, button, input, .secret, code, pre')) return;
+    const li = e.target.closest('li');
+    if (!li || !li.classList.contains('task')) return;
+    const sel = window.getSelection();
+    if (sel && !sel.isCollapsed && li.contains(sel.anchorNode)) return; // selecting text, not ticking
+    li.querySelector(':scope > input[type=checkbox]')?.click();
+  });
+  wireTags();
 
   $('#btn-pin').addEventListener('click', () => {
     const n = S.notes.get(S.currentId);

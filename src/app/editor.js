@@ -9,6 +9,7 @@ import { S, search, noteHistory } from './state.js';
 import { notesCol } from './auth.js';
 import { payloadOf, queueDelete, queueWrite, saveNow, scheduleSave, setStatus } from './store.js';
 import { isEmptyNote, renderList, scheduleList } from './grid.js';
+import { renderTags, resetTags } from './tags.js';
 
 // ---------- note dialog ----------
 export function syncMirror() {
@@ -78,7 +79,8 @@ export function openNote(id, mode = 'view') {
     ta.focus();
     ta.setSelectionRange(ta.value.length, ta.value.length);
   } else {
-    $('#btn-close').focus();
+    // Viewing: focus a button, never the title — on phones that would pop up the keyboard.
+    $('#btn-mode').focus({ preventScroll: true });
   }
   search?.refreshNote({ keep: false, scroll: true }); // jump to the first match
 }
@@ -92,6 +94,7 @@ export function resetEditor() {
   $('#note-stats').replaceChildren();
   $('#note-edited').textContent = '';
   $('#note-info-list').replaceChildren();
+  resetTags();
   toggleInfo(false);
 }
 
@@ -137,6 +140,7 @@ export function fillEditor(fromRemote) {
     body.value = n.body;
   }
   syncMirror();
+  renderTags();
   const pin = $('#btn-pin');
   pin.classList.toggle('on', n.pinned);
   pin.setAttribute('aria-pressed', String(n.pinned));
@@ -204,6 +208,7 @@ export function renderInfo() {
     ['Checklist', tasks.length ? `${done} of ${tasks.length} done` : '—'],
     ['Hidden secrets', secrets ? String(secrets) : '—'],
     ['Links', links ? String(links) : '—'],
+    ['Tags', n.tags?.length ? n.tags.join(', ') : 'None'],
     ['Pinned', n.pinned ? 'Yes' : 'No'],
     ['Stored', n.unsaved ? 'Not saved yet (empty notes aren’t saved)' : `≈ ${fmtSize(encryptedSize(n))}, encrypted`],
   ];
@@ -334,7 +339,7 @@ export function newNote(initialBody = '') {
   const id = doc(notesCol()).id;
   const now = new Date();
   // Not written to the server until it has content (empty notes are never saved).
-  S.notes.set(id, { id, title: '', body: initialBody, pinned: false, createdAt: now, updatedAt: now, unsaved: true });
+  S.notes.set(id, { id, title: '', body: initialBody, pinned: false, tags: [], createdAt: now, updatedAt: now, unsaved: true });
   search?.clear();
   openNote(id, 'edit');
 }

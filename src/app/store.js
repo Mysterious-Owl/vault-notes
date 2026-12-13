@@ -7,6 +7,7 @@ import { MAX_CT, S, db, search } from './state.js';
 import { notesCol } from './auth.js';
 import { isEmptyNote, renderList, scheduleList } from './grid.js';
 import { fillEditor, resetEditor, updateMeta } from './editor.js';
+import { cleanTags } from './tags.js';
 
 // ---------- sync ----------
 export function toDate(ts) {
@@ -63,7 +64,7 @@ export async function applyChanges(changes, epoch, key, uid) {
     if (plain === null) return; // our own in-flight write: the local copy (incl. dates) is authoritative
     const ts = { createdAt: toDate(c.data.createdAt), updatedAt: toDate(c.data.updatedAt) };
     if (plain === BROKEN) {
-      S.notes.set(c.id, { id: c.id, ...ts, title: '', body: '', pinned: false, broken: true });
+      S.notes.set(c.id, { id: c.id, ...ts, title: '', body: '', pinned: false, tags: [], broken: true });
       return;
     }
     const existing = S.notes.get(c.id);
@@ -78,11 +79,13 @@ export async function applyChanges(changes, epoch, key, uid) {
       title: typeof plain.title === 'string' ? plain.title : '',
       body: typeof plain.body === 'string' ? plain.body : '',
       pinned: !!plain.pinned,
+      tags: cleanTags(plain.tags),
       createdAt: validMs(plain.created) ? new Date(plain.created) : ts.createdAt,
       updatedAt: validMs(plain.modified) ? new Date(plain.modified) : ts.updatedAt,
     };
     const note = existing || { id: c.id };
-    const changed = !existing || note.title !== next.title || note.body !== next.body || note.pinned !== next.pinned;
+    const changed = !existing || note.title !== next.title || note.body !== next.body || note.pinned !== next.pinned
+      || (note.tags || []).join('\n') !== next.tags.join('\n');
     Object.assign(note, next, { broken: false });
     S.notes.set(c.id, note);
     if (isCurrent && changed) refreshCurrent = true;
@@ -99,6 +102,7 @@ export const payloadOf = (n) => ({
   title: n.title,
   body: n.body,
   pinned: !!n.pinned,
+  ...(n.tags?.length ? { tags: n.tags } : {}), // only stored when there are any
   created: n.createdAt.getTime(),
   modified: n.updatedAt.getTime(),
 });

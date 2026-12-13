@@ -48,13 +48,14 @@ export function buildCard(n, filtering) {
   if (snip) card.append(h('p', { class: 'cn-snippet' }, snip));
   else if (n.body.trim()) card.append(h('div', { class: 'cn-body md' }, renderMarkdown(n.body.slice(0, 3000))));
   else if (!n.title.trim()) card.append(h('p', { class: 'cn-snippet muted' }, 'Empty note'));
+  if (n.tags?.length) card.append(h('ul', { class: 'cn-tags', 'aria-label': 'Tags' }, ...n.tags.map((t) => h('li', null, t))));
   card.append(h('div', { class: 'cn-foot' }, h('time', { datetime: n.updatedAt.toISOString(), title: fmtFull(n.updatedAt) }, fmtDate(n.updatedAt))));
   return card;
 }
 
 export function cardFor(n, filtering) {
   if (filtering) return buildCard(n, true);
-  const key = `${n.broken ? 1 : 0}|${n.pinned ? 1 : 0}|${+n.updatedAt}|${n.title}|${n.body}`;
+  const key = `${n.broken ? 1 : 0}|${n.pinned ? 1 : 0}|${+n.updatedAt}|${(n.tags || []).join('\u0001')}|${n.title}|${n.body}`;
   const hit = cardCache.get(n.id);
   if (hit && hit.key === key) {
     // refresh the relative time only

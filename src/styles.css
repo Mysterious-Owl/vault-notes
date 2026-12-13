@@ -411,6 +411,41 @@ input:focus, select:focus { outline: none; border-color: var(--accent); box-shad
   font-size: 1.35rem; font-weight: 700; letter-spacing: -0.015em; color: var(--text);
 }
 .title-input::placeholder { color: var(--muted); opacity: .65; }
+
+/* tags row under the title */
+.tags-row { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; padding: 0 24px 8px; }
+.tags-icon { display: grid; color: var(--muted); }
+.tags-icon .icon { width: 15px; height: 15px; }
+.tag-chips { display: contents; list-style: none; }
+.tag-chip {
+  display: inline-flex; align-items: center; gap: 2px; height: 26px; padding: 0 4px 0 10px;
+  border-radius: 99px; background: var(--accent-soft); color: var(--accent); font-size: 0.8rem; font-weight: 600;
+}
+.tag-x { display: grid; place-items: center; width: 20px; height: 20px; border: 0; border-radius: 50%; background: none; color: inherit; opacity: .7; padding: 0; }
+.tag-x:hover { opacity: 1; background: color-mix(in srgb, var(--accent) 20%, transparent); }
+.tag-x .icon { width: 12px; height: 12px; }
+.tag-input-wrap { position: relative; flex: 1 1 90px; min-width: 90px; }
+.tag-input {
+  width: 100%; height: 26px; padding: 0 6px; border: 0; border-radius: 6px; background: none;
+  font-size: 0.82rem; color: var(--text);
+}
+.tag-input:focus { outline: none; box-shadow: none; background: var(--surface-2); }
+.tag-input::placeholder { color: var(--muted); }
+.tag-suggest {
+  position: absolute; left: 0; top: calc(100% + 4px); z-index: 30; min-width: 180px; max-width: 280px;
+  margin: 0; padding: 4px; list-style: none; border-radius: 10px;
+  background: var(--surface); border: 1px solid var(--border-strong); box-shadow: var(--shadow);
+}
+.tag-suggest li { padding: 7px 10px; border-radius: 7px; font-size: 0.85rem; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tag-suggest li:hover, .tag-suggest li.on { background: var(--surface-2); color: var(--accent); }
+/* tags on a card */
+.cn-tags { display: flex; flex-wrap: wrap; gap: 4px; margin: 8px 0 0; padding: 0; list-style: none; }
+.cn-tags li {
+  max-width: 100%; padding: 1px 8px; border-radius: 99px; background: var(--surface-2); border: 1px solid var(--border);
+  font-size: 0.7rem; color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+/* a whole checklist line is tappable */
+.preview li.task { cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .title-input:focus { outline: none; box-shadow: none; }
 
 .toolbar {
@@ -649,6 +684,7 @@ input:focus, select:focus { outline: none; border-color: var(--accent); box-shad
   #note-body, .note-mirror { padding: 8px 16px 24px; }
   .note-dialog .preview { padding: 6px 16px 18px; }
   .nd-meta { padding: 4px 16px; }
+  .tags-row { padding: 0 16px 6px; }
   .kb-open .note-dialog .nd-meta { display: none; } /* keyboard open: give the note that room */
   /* compact footer; no Close button — the system Back gesture closes the note */
   .nd-foot { padding: 2px 8px 3px; gap: 0; }
