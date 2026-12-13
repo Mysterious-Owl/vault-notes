@@ -20,7 +20,8 @@
 
 import './styles.css';
 import { onAuthStateChanged } from 'firebase/auth';
-import { getServices } from './firebase.js';
+import { getServices, offlineEnabled } from './firebase.js';
+import { registerOffline, unregisterOffline } from './offline.js';
 import { createSearch } from './search.js';
 import { $, copySensitive } from './util.js';
 import { mountIcons } from './icons.js';
@@ -64,4 +65,7 @@ function main() {
   const action = readActionLink();
   if (action) handleAction(action).catch(fatal);
   onAuthStateChanged(auth, (user) => route(user).catch(fatal));
+  // Offline access: install/update the app shell, or remove one left behind.
+  if (offlineEnabled()) registerOffline().catch((e) => console.warn('Offline app shell unavailable:', e));
+  else if (navigator.serviceWorker?.controller) unregisterOffline().catch(() => {});
 }

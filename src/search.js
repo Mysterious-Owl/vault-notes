@@ -141,11 +141,15 @@ function runOnMainThread({ source, flags, notes }) {
   for (const n of notes) {
     const t = findHits(re, n.title, 200);
     const b = findHits(re, n.body, 2000);
-    if (t.length || b.length) { results.push({ id: n.id, t, b }); total += t.length + b.length; }
+    const g = n.tags ? findHits(re, n.tags, 200) : [];
+    if (t.length || b.length || g.length) { results.push({ id: n.id, t, b, g }); total += t.length + b.length + g.length; }
     if (performance.now() > deadline || total >= 20000) { truncated = true; break; }
   }
   return { results, total, truncated };
 }
+
+/** A note's tags as searchable text: one tag per line (so ^ and $ work per tag in multiline mode). */
+const tagText = (n) => (n.tags?.length ? n.tags.join('\n') : '');
 
 async function runSearch(payload) {
   cancelInflight();
@@ -312,10 +316,21 @@ export function createSearch(hooks) {
   /** The top bar's search expands (wider + a second line of options) while focused or in use. */
   function setOpen() {
     const open = document.activeElement === input || !!input.value;
+    // Opening search adds a history entry, so the phone's Back gesture leaves search mode.
+    if (open && !topbar.classList.contains('search-open') && !history.state?.vnSearch) history.pushState({ vnSearch: true }, '');
     topbar.classList.toggle('search-open', open);
     meta.hidden = !open;
     clearBtn.hidden = !open; // ✕ clears the text, or (when empty) leaves search
   }
+
+  // Back while searching (and no note open on top): clear the search and leave search mode.
+  window.addEventListener('popstate', () => {
+    if (!topbar.classList.contains('search-open') || history.state?.vnSearch || $('#dlg-note').open) return;
+    input.value = '';
+    input.blur();
+    run();
+    setOpen();
+  });
 
   function renderStatus() {
     const active = !!st.query;
@@ -365,7 +380,7 @@ export function createSearch(hooks) {
     }
     st.error = null;
     renderStatus();
-    const notes = hooks.notes().filter((n) => !n.broken).map((n) => ({ id: n.id, title: n.title, body: n.body }));
+    const notes = hooks.notes().filter((n) => !n.broken).map((n) => ({ id: n.id, title: n.title, body: n.body, tags: tagText(n) }));
     try {
       const res = await runSearch({ source: built.source, flags: built.flags, notes });
       if (st.query !== input.value) return; // superseded
@@ -487,6 +502,8 @@ export function createSearch(hooks) {
       if (!n) continue;
       for (const [s, e] of r.t) out.push(n.title.slice(s, e));
       for (const [s, e] of r.b) out.push(n.body.slice(s, e));
+      const tags = tagText(n);
+      for (const [s, e] of r.g || []) out.push(tags.slice(s, e));
     }
     hooks.copy(out.join('\n'), `Copied ${out.length} match${out.length === 1 ? '' : 'es'}`);
   }
@@ -556,6 +573,18 @@ export function createSearch(hooks) {
       const r = st.results?.get(n.id);
       if (!r?.t.length || !n.title.trim()) return fallback;
       return markedNodes(n.title, r.t, 0, n.title.length);
+    },
+    /** Indexes of the note's tags that contain a match (highlighted on its card). */
+    tagHits(n) {
+      const r = st.results?.get(n.id);
+      const hits = new Set();
+      if (!r?.g?.length) return hits;
+      let at = 0;
+      n.tags.forEach((t, i) => {
+        if (r.g.some(([s, e]) => s < at + t.length && e > at)) hits.add(i);
+        at += t.length + 1;
+      });
+      return hits;
     },
     snippetNodes(n) {
       const r = st.results?.get(n.id);

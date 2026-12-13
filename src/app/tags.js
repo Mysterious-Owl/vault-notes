@@ -75,7 +75,7 @@ export function renderTags() {
     h('span', { class: 'tag-name' }, t),
     h('button', { type: 'button', class: 'tag-x', 'aria-label': `Remove tag ${t}`, title: 'Remove tag', dataset: { tag: t } }, icon('x')),
   )));
-  input().placeholder = tags.length ? '' : 'Add tag';
+  input().placeholder = 'Add tag';
   input().setAttribute('aria-label', 'Add tag');
 }
 

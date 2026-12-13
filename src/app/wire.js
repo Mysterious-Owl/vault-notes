@@ -109,7 +109,7 @@ export function wireApp() {
   });
   // Tapping anywhere on a checklist line ticks it (not only the small box).
   $('#preview').addEventListener('click', (e) => {
-    if (e.detail > 1 || e.target.closest('a, button, input, .secret, code, pre')) return;
+    if (e.target.closest('a, button, input, .secret, code, pre')) return;
     const li = e.target.closest('li');
     if (!li || !li.classList.contains('task')) return;
     const sel = window.getSelection();

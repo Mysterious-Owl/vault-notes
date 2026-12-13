@@ -208,7 +208,6 @@ export function renderInfo() {
     ['Checklist', tasks.length ? `${done} of ${tasks.length} done` : '—'],
     ['Hidden secrets', secrets ? String(secrets) : '—'],
     ['Links', links ? String(links) : '—'],
-    ['Tags', n.tags?.length ? n.tags.join(', ') : 'None'],
     ['Pinned', n.pinned ? 'Yes' : 'No'],
     ['Stored', n.unsaved ? 'Not saved yet (empty notes aren’t saved)' : `≈ ${fmtSize(encryptedSize(n))}, encrypted`],
   ];

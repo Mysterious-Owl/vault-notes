@@ -105,7 +105,7 @@ DEK ──AES-256-GCM wrap with device KEK──► stored in that device's loca
 - Plaintext exports need an explicit confirmation.
 - localStorage holds only UI preferences (layout, auto-lock time, search toggles) and, on devices with
   fingerprint unlock, the passkey-wrapped vault key. Never note data or search terms.
-- **No service worker**: the installed PWA always loads the latest deployed code (nothing stale cached).
+- **Service worker only when asked**: by default there is none, so the PWA always loads the latest deployed code. With *Offline access* on, /sw.js (generated at build time with the exact file list) caches the app files, serves the page network-first (cached copy only when offline), and Firestore keeps encrypted documents in IndexedDB.
 
 ---
 
@@ -134,7 +134,7 @@ DEK ──AES-256-GCM wrap with device KEK──► stored in that device's loca
 - [ ] Argon2id KDF (WASM, self-hosted) as an option alongside PBKDF2
 - [ ] Recovery key (a second wrap of the DEK, printed once)
 - [ ] TOTP MFA (needs the Identity Platform upgrade; check the free-tier terms)
-- [ ] Optional offline mode (service worker), with an explicit "update available" step
+- [x] Optional offline mode (service worker + Firestore IndexedDB cache), per device in Settings
 - [ ] Native Android app (Capacitor) only if the PWA falls short
 - [ ] Optional App Check (would need a reCAPTCHA script, which loosens the CSP)
 

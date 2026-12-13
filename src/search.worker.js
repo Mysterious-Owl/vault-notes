@@ -24,10 +24,11 @@ self.onmessage = (e) => {
   for (const n of notes) {
     const t = findHits(re, n.title, TITLE_CAP);
     const b = findHits(re, n.body, BODY_CAP);
+    const g = n.tags ? findHits(re, n.tags, TITLE_CAP) : []; // tags, one per line
     if (t.length === TITLE_CAP || b.length === BODY_CAP) truncated = true;
-    if (t.length || b.length) {
-      results.push({ id: n.id, t, b });
-      total += t.length + b.length;
+    if (t.length || b.length || g.length) {
+      results.push({ id: n.id, t, b, g });
+      total += t.length + b.length + g.length;
       if (total >= TOTAL_CAP) { truncated = true; break; }
     }
   }

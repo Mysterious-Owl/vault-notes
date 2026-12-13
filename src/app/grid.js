@@ -48,7 +48,10 @@ export function buildCard(n, filtering) {
   if (snip) card.append(h('p', { class: 'cn-snippet' }, snip));
   else if (n.body.trim()) card.append(h('div', { class: 'cn-body md' }, renderMarkdown(n.body.slice(0, 3000))));
   else if (!n.title.trim()) card.append(h('p', { class: 'cn-snippet muted' }, 'Empty note'));
-  if (n.tags?.length) card.append(h('ul', { class: 'cn-tags', 'aria-label': 'Tags' }, ...n.tags.map((t) => h('li', null, t))));
+  if (n.tags?.length) {
+    const hits = filtering ? search.tagHits(n) : null;
+    card.append(h('ul', { class: 'cn-tags', 'aria-label': 'Tags' }, ...n.tags.map((t, i) => h('li', { class: hits?.has(i) ? 'hit' : null }, t))));
+  }
   card.append(h('div', { class: 'cn-foot' }, h('time', { datetime: n.updatedAt.toISOString(), title: fmtFull(n.updatedAt) }, fmtDate(n.updatedAt))));
   return card;
 }

@@ -1,7 +1,7 @@
 // Vault Notes — Email action links (verify / reset), routing between screens, sign-in / sign-up / verify UI.
 
 import { applyActionCode, confirmPasswordReset, createUserWithEmailAndPassword, sendEmailVerification, sendPasswordResetEmail, signInWithEmailAndPassword, signOut, verifyPasswordResetCode } from 'firebase/auth';
-import { collection, doc, getDoc } from 'firebase/firestore';
+import { collection, doc, getDoc, getDocFromCache } from 'firebase/firestore';
 import { $, $$, bindMeter, strength } from '../util.js';
 import { icon } from '../icons.js';
 import { ALLOW_SIGNUP, S, auth, db } from './state.js';
@@ -121,16 +121,22 @@ export async function route(user) {
 
   showScreen('loading');
   // Make sure the ID token carries email_verified=true (required by the rules).
-  const tok = await user.getIdTokenResult();
-  if (tok.claims.email_verified !== true) await user.getIdToken(true);
+  // Offline, an expired token can't be refreshed: carry on with the on-device copy.
+  const tok = await user.getIdTokenResult().catch(() => null);
+  if (tok && tok.claims.email_verified !== true) await user.getIdToken(true).catch(() => {});
 
   let snap;
   try {
-    snap = await getDoc(vaultRef());
+    snap = await getVaultDoc();
   } catch (e) {
     if (e.code === 'permission-denied') {
       S.pendingAuthMsg = 'This account is not authorized to use this vault.';
       await signOut(auth);
+      return;
+    }
+    if (e.code === 'unavailable') {
+      $('#error-text').textContent = 'You’re offline, and this vault isn’t saved on this device yet. Connect to the internet and reopen the app (turn on Settings → Offline access to use it without a connection).';
+      showScreen('error');
       return;
     }
     throw e;
@@ -143,6 +149,19 @@ export async function route(user) {
     showVault('unlock');
   } else {
     showVault('setup');
+  }
+}
+
+/** The vault record — from the on-device copy when offline (with offline access on). */
+async function getVaultDoc() {
+  if (!navigator.onLine) {
+    try { return await getDocFromCache(vaultRef()); } catch { /* not on this device: ask the server */ }
+  }
+  try {
+    return await getDoc(vaultRef());
+  } catch (e) {
+    if (e.code === 'unavailable') return getDocFromCache(vaultRef()).catch(() => { throw e; });
+    throw e;
   }
 }
 

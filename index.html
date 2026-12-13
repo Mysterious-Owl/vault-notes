@@ -245,16 +245,6 @@
       <input id="note-title" class="title-input" placeholder="Title" maxlength="200" autocomplete="off" spellcheck="false" aria-label="Note title">
       <button class="icon-btn" type="button" id="btn-pin" title="Pin" aria-label="Pin note" aria-pressed="false" data-icon="pin"></button>
     </div>
-    <!-- tags (encrypted with the note); suggestions come from tags already in use -->
-    <div class="tags-row">
-      <span class="tags-icon" data-icon="tag"></span>
-      <ul class="tag-chips" id="tag-chips" aria-label="Tags"></ul>
-      <div class="tag-input-wrap">
-        <input id="tag-input" class="tag-input" type="text" placeholder="Add tag" maxlength="40" autocomplete="off" spellcheck="false" autocapitalize="off"
-          role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="tag-suggest" aria-label="Add tag">
-        <ul class="tag-suggest" id="tag-suggest" role="listbox" aria-label="Tag suggestions" hidden></ul>
-      </div>
-    </div>
 
     <div class="toolbar" id="toolbar" role="toolbar" aria-label="Formatting">
       <button type="button" data-md="heading" title="Heading" aria-label="Heading" data-icon="heading"></button>
@@ -293,6 +283,16 @@
 
     <div class="note-info" id="note-info" role="dialog" aria-label="Note info" hidden>
       <h3>Note info</h3>
+      <!-- tags (encrypted with the note); suggestions come from tags already in use -->
+      <div class="tags-row">
+        <span class="tags-icon" data-icon="tag"></span>
+        <ul class="tag-chips" id="tag-chips" aria-label="Tags"></ul>
+        <div class="tag-input-wrap">
+          <input id="tag-input" class="tag-input" type="text" placeholder="Add tag" maxlength="40" autocomplete="off" spellcheck="false" autocapitalize="off"
+            role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="tag-suggest" aria-label="Add tag">
+          <ul class="tag-suggest" id="tag-suggest" role="listbox" aria-label="Tag suggestions" hidden></ul>
+        </div>
+      </div>
       <dl id="note-info-list"></dl>
     </div>
 
@@ -364,6 +364,14 @@
       </form>
       <button class="btn ghost danger-text" type="button" id="btn-bio-off" hidden>Turn off on this device</button>
       <p class="form-msg" id="bio-msg" role="alert"></p>
+    </section>
+
+    <section class="set-section" id="set-offline">
+      <h3>Offline access</h3>
+      <p class="muted small-text" id="offline-status"></p>
+      <button class="btn primary" type="button" id="btn-offline-on" data-icon="download">Turn on for this device</button>
+      <button class="btn ghost danger-text" type="button" id="btn-offline-off" hidden>Turn off on this device</button>
+      <p class="form-msg" id="offline-msg" role="alert"></p>
     </section>
 
     <section class="set-section">

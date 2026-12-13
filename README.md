@@ -77,7 +77,7 @@ The home page shows all notes as cards (Pinned first, then Others). Grid / list 
 | Bold / italic / link | <kbd>Ctrl</kbd>+<kbd>B</kbd> / <kbd>Ctrl</kbd>+<kbd>I</kbd> / <kbd>Alt</kbd>+<kbd>K</kbd> |
 | Undo / redo | <kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd> or <kbd>Ctrl</kbd>+<kbd>Y</kbd>, or the ↶ ↷ buttons. Covers typing, formatting, ticked checkboxes and title changes. History lives in memory for this session only (never stored, never synced) and is wiped on lock |
 | Character / word count | Footer of the open note; select text to also see the selection's count |
-| Tags | **Add tag** under the title: Enter, comma or Tab adds one (a leading # is dropped), Backspace on an empty box removes the last, ✕ removes any. Suggestions come from tags you already use (prefix matches first, then most used). Tags are encrypted with the note and shown on its card |
+| Tags | In the note's **ⓘ** panel → **Add tag**: Enter, comma or Tab adds one (a leading # is dropped), Backspace on an empty box removes the last, ✕ removes any. Suggestions come from tags you already use (prefix matches first, then most used). Tags are encrypted with the note, shown on its card, and found by search |
 | Note info | ⓘ in the note's footer: created, last edited, characters, words, lines, reading time, checklist progress, hidden secrets, links, tags, pinned, encrypted size |
 | Auto-lock | Settings → 1 to 30 minutes of inactivity (default 5) |
 | Export | Download icon in a note (that note as `.md`), or Settings → **Export & backup** (all `.md`, all `.json`, **Encrypted backup**) |
@@ -85,7 +85,7 @@ The home page shows all notes as cards (Pinned first, then Others). Grid / list 
 
 ### Search
 
-Click the search bar (<kbd>Alt</kbd>+<kbd>S</kbd>): it widens and a second line with the options below appears (on phones the logo and settings slide away so search gets the full width). Cards are filtered as you type, with matches highlighted.
+Click the search bar (<kbd>Alt</kbd>+<kbd>S</kbd>): it widens and a second line with the options below appears (on phones the logo and settings slide away so search gets the full width). Cards are filtered as you type, with matches highlighted. Search covers titles, text and tags. On a phone, **Back** leaves search (from a note opened out of the results, Back returns to the results first).
 
 | Control | What it does |
 |---|---|
@@ -112,8 +112,16 @@ decrypts a copy of your vault key that is stored **only on that device**. Your p
 stored, and the server still only sees ciphertext. That device stays signed in to your account
 (other devices keep session-only sign-in). Turn it off any time in Settings.
 
-**Updates:** there's no service worker, so the installed app always loads the latest deployed
-version when it starts. If it's open in the background, swipe it away and reopen to update.
+**Offline access:** Settings → **Offline access → Turn on for this device**, then reopen the app once.
+After that it opens, unlocks (passphrase or fingerprint), searches and edits with no connection;
+changes made offline sync automatically when you're back online. What it keeps on the device:
+the app's own files (via a service worker) and your notes **still encrypted** (Firestore's
+IndexedDB cache), and the device stays signed in. Turning it off (needs a connection, so offline
+edits can sync first) removes all of that. Devices without it keep nothing on disk.
+
+**Updates:** the installed app always loads the latest deployed version when it starts online (with
+offline access on, the page is fetched fresh first and the saved copy is only used when offline).
+If it's open in the background, swipe it away and reopen to update.
 
 Markdown supported: headings, **bold**, *italic*, ~~strike~~, `inline code`, fenced code blocks,
 bullet/numbered/task lists (nested), quotes, links, horizontal rules. Images are intentionally
@@ -135,7 +143,7 @@ independently of this app.
   no framing, no referrer, COOP/CORP/COEP (cross-origin isolation), and a
   Permissions-Policy that disables everything except WebAuthn (for fingerprint unlock).
 - **App**: no `innerHTML` anywhere (the Markdown is rendered to DOM nodes), session-only login
-  (except devices with fingerprint unlock), memory-only Firestore cache, spellcheck off (cloud
+  (except devices with fingerprint unlock or offline access), memory-only Firestore cache (unless offline access is on: then encrypted documents only), spellcheck off (cloud
   spellcheckers can't see notes), auto-lock, clipboard auto-clear, search in a time-limited worker,
   no stored search terms, and plaintext exports must be confirmed.
 - **Fingerprint unlock**: WebAuthn passkey + PRF; the vault key is wrapped by a passkey-derived key
@@ -179,4 +187,4 @@ firebase.json            hosting, security headers, auth provider, Firestore loc
 ## Roadmap
 
 See [PLAN.md](PLAN.md#8-roadmap--later): restore from encrypted backup, tags, Argon2id,
-recovery key, optional offline mode.
+recovery key.

@@ -2,12 +2,13 @@
 
 import { EmailAuthProvider, reauthenticateWithCredential, sendPasswordResetEmail, signOut } from 'firebase/auth';
 import { serverTimestamp, updateDoc } from 'firebase/firestore';
-import { setRememberDevice } from '../firebase.js';
+import { offlineCacheActive, offlineEnabled, setOffline, setRememberDevice } from '../firebase.js';
+import { registerOffline, unregisterOffline } from '../offline.js';
 import { bioRecord, clearBio, enableBio, platformAuthenticatorAvailable } from '../biometric.js';
 import { rewrapVault, unlockVault } from '../crypto.js';
 import { $, $$, strength, toast } from '../util.js';
 import { S, auth, prefs, savePrefs } from './state.js';
-import { busy, msg } from './ui.js';
+import { busy, confirmDialog, msg } from './ui.js';
 import { authError, vaultRef } from './auth.js';
 import { lock } from './vault.js';
 import { doExport } from './export.js';
@@ -21,6 +22,7 @@ export function wireSettings() {
     $('#form-passphrase').reset();
     msg($('#passphrase-msg'), '');
     renderBioSettings();
+    renderOfflineSettings();
     dlg.showModal();
   });
 
@@ -81,6 +83,60 @@ export function wireSettings() {
     await renderBioSettings();
     msg($('#bio-msg'), 'Turned off. You can also delete the “Vault Notes” passkey from your password manager.', 'ok');
   });
+  // ----- offline access (this device only) -----
+  function renderOfflineSettings(note = '') {
+    const on = offlineEnabled();
+    $('#btn-offline-on').hidden = on || !('serviceWorker' in navigator);
+    $('#btn-offline-off').hidden = !on;
+    msg($('#offline-msg'), note, 'ok');
+    $('#offline-status').textContent = !('serviceWorker' in navigator)
+      ? 'Not available in this browser.'
+      : on
+        ? `On for this device: the app opens and unlocks without internet, and changes made offline sync when you're back online.${offlineCacheActive ? '' : ' Your notes are stored for offline use the next time you open the app.'}`
+        : 'Open and unlock the app without internet on this device. The app and your notes are kept on this device, still encrypted — your passphrase or fingerprint is needed as always. This device stays signed in.';
+  }
+
+  $('#btn-offline-on').addEventListener('click', async (e) => {
+    const btn = e.currentTarget;
+    busy(btn, true, 'Saving the app…');
+    try {
+      await setOffline(true);
+      if (!(await registerOffline())) throw new Error('This browser can’t keep the app for offline use.');
+      renderOfflineSettings(offlineCacheActive ? 'Offline access is on.' : 'Offline access is on. Reopen the app once to store your notes on this device.');
+      if (!offlineCacheActive) toast('Offline access is on — reopen the app to finish.', 'ok', 8000, { label: 'Reopen now', fn: () => location.reload() });
+    } catch (err) {
+      console.error(err);
+      await setOffline(false, { wipe: false }).catch(() => {});
+      await unregisterOffline().catch(() => {});
+      msg($('#offline-msg'), err?.message || 'Could not turn on offline access.');
+    } finally {
+      busy(btn, false, 'Saving the app…');
+    }
+  });
+
+  $('#btn-offline-off').addEventListener('click', async () => {
+    if (!navigator.onLine) {
+      msg($('#offline-msg'), 'Connect to the internet first, so changes made offline can sync before they are removed from this device.');
+      return;
+    }
+    const ok = await confirmDialog({
+      title: 'Turn off offline access?',
+      body: 'This removes the saved app and your encrypted notes from this device and restarts the app. Your notes stay safe in your account.',
+      confirmText: 'Turn off and restart',
+      danger: true,
+    });
+    if (!ok) return;
+    dlg.close();
+    await lock(null, true);
+    try {
+      await setOffline(false);
+      await unregisterOffline();
+    } catch (err) {
+      console.error(err);
+    }
+    location.reload();
+  });
+
   $('#settings-close').addEventListener('click', () => dlg.close());
   dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); });
 
