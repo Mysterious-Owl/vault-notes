@@ -81,6 +81,7 @@ The home page shows all notes as cards (Pinned first, then Others). Grid / list 
 | Note info | ⓘ in the note's footer: created, last edited, characters, words, lines, reading time, checklist progress, hidden secrets, links, tags, pinned, encrypted size |
 | Auto-lock | Settings → 1 to 30 minutes of inactivity (default 5) |
 | Export | Download icon in a note (that note as `.md`), or Settings → **Export & backup** (all `.md`, all `.json`, **Encrypted backup**) |
+| Restore | Settings → **Export & backup** → choose an encrypted backup → **Restore missing notes**. See *Backups* below |
 | Change passphrase | Settings (needs your account password and the current passphrase) |
 
 ### Search
@@ -131,6 +132,12 @@ bullet/numbered/task lists (nested), quotes, links, horizontal rules. Images are
 without your passphrase. The file includes the full decryption scheme, so it can be restored
 independently of this app.
 
+**Restoring:** Settings → **Export & backup** → choose the backup file → **Restore missing notes**.
+It only adds: notes missing from your vault come back, and nothing you have now is changed or deleted.
+Notes that changed since the backup are left as they are; tick the option to also get the backup's
+version as a separate “(backup)” copy. It also works in a new vault or account, where it asks for
+the passphrase the backup was made with. The `.md` and `.json` exports can't be restored.
+
 ## Security summary
 
 - **AES-256-GCM** per note, random IV, AAD bound to `uid` + `noteId`, and length padding.
@@ -139,7 +146,7 @@ independently of this app.
 - **Firestore rules**: owner-only, verified email, password provider, strict schema, server timestamps.
   Passphrase changes require a login within the last 10 minutes. Default deny.
 - **Hosting headers**: strict CSP (`script-src 'self'`, no inline code, connections only to Firebase,
-  `worker-src 'self'`, Trusted Types limited to the one named policy the app uses), HSTS preload,
+  `worker-src 'self'`, Trusted Types limited to the two named policies the app uses), HSTS preload,
   no framing, no referrer, COOP/CORP/COEP (cross-origin isolation), and a
   Permissions-Policy that disables everything except WebAuthn (for fingerprint unlock).
 - **App**: no `innerHTML` anywhere (the Markdown is rendered to DOM nodes), session-only login
@@ -166,7 +173,10 @@ src/app/store.js         live sync (parallel decrypt) and saving (encrypt → Fi
 src/app/grid.js          home page cards (masonry with cached heights)
 src/app/editor.js        note dialog: view/edit, preview, counts, undo/redo
 src/app/mdtools.js       Markdown toolbar + list continuation
+src/app/select.js        multi-select on the home page and its actions
+src/app/tags.js          tags on a note, with suggestions
 src/app/export.js        exports and encrypted backup
+src/app/restore.js       restore from an encrypted backup
 src/app/wire.js          DOM events + global keyboard shortcuts
 src/app/settings.js      settings dialog
 src/crypto.js            encryption (PBKDF2 → AES-GCM key wrapping, note encryption)
@@ -177,6 +187,8 @@ src/searchcore.js        matching helpers shared with the worker
 src/search.worker.js     search worker (killed after 1.5 s)
 src/markdown.js          safe Markdown renderer (DOM nodes, no HTML parsing)
 src/firebase.js          Firebase init
+src/offline.js           offline access: installs / removes the service worker
+src/sw.template.js       the service worker (built into /sw.js by vite.config.js)
 src/util.js, icons.js    helpers, SVG icons
 src/styles.css           UI
 public/                  favicon, PWA manifest + icons
@@ -190,6 +202,7 @@ tests/                   browser test suites (see below)
 ```
 npm test                    # all suites
 npm test -- tags undo       # only some suites
+npm run test:rules          # firestore.rules, in the local Firestore emulator
 ```
 
 `npm test` builds the real app in production mode with Firebase replaced by in-memory fakes
@@ -202,9 +215,14 @@ Screenshots go to `tests/output/` (git-ignored).
 Suites (`tests/suites/`): `e2e` (main flows, search, undo, layout, lock), `bio` (fingerprint
 unlock with a virtual authenticator), `fallback` (search when the worker can't start),
 `info`, `keyboard`, `mobile-search`, `offline` (service worker + cached vault), `phone`,
-`select` (multi-select), `tags`, `undo`.
+`restore` (backup restore), `select` (multi-select), `tags`, `undo`.
+
+The fakes don't apply `firestore.rules`, so `npm run test:rules` (`tests/rules.cjs`) checks those
+separately: what the owner may do, what malformed data is refused, and that everyone else is locked
+out. It needs the Firebase CLI and Java 21+ (Android Studio's bundled Java is found automatically),
+downloads the emulator on first use, and never contacts the real project. Run it before deploying a
+rules change.
 
 ## Roadmap
 
-See [PLAN.md](PLAN.md#8-roadmap--later): restore from encrypted backup, Argon2id,
-recovery key.
+See [PLAN.md](PLAN.md#8-roadmap--later): Argon2id, recovery key.

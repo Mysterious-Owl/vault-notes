@@ -79,8 +79,9 @@ DEK ──AES-256-GCM wrap with device KEK──► stored in that device's loca
 - **CSP**: `default-src 'none'`, `script-src 'self'`, `style-src 'self'`. No inline scripts or styles.
   Network access is allowed only to the Firebase Auth and Firestore endpoints.
   Also `frame-ancestors 'none'`, `form-action 'none'`, `base-uri 'none'`, `object-src 'none'`,
-  `worker-src 'self'` (the search worker), and **Trusted Types** required with only one named
-  policy allowed (`trusted-types vn-search-worker`, which accepts exactly the worker's URL).
+  `worker-src 'self'` (the search worker), and **Trusted Types** required with only two named
+  policies allowed (`vn-search-worker` and `vn-sw`, which accept exactly the search worker's and
+  the service worker's URL).
   `connect-src` lists only the three Firebase endpoints.
 - HSTS with preload (Firebase Hosting caps `max-age` at 1 year), `X-Content-Type-Options: nosniff`,
   `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, COOP/CORP same-origin + COEP `require-corp`
@@ -123,14 +124,16 @@ DEK ──AES-256-GCM wrap with device KEK──► stored in that device's loca
 - [x] Markdown: headings, bold, italic, strikethrough, inline/fenced code, lists, task lists
       (clickable checkboxes), quotes, links, horizontal rules, `||secrets||`
 - [x] Export: note → `.md`, all → `.md`, all → `.json`, **encrypted backup** → `.json`
+- [x] Restore from an encrypted backup (adds missing notes, never overwrites; works across vaults)
+- [x] Tags with suggestions, encrypted with the note and searchable
 - [x] Installable PWA + fingerprint/face unlock per device (WebAuthn passkeys + PRF)
 - [x] Live sync across devices (Firestore listeners)
 - [x] Responsive (2-column grid on phones), dark/light theme
 
 ## 8. Roadmap — later
 
-- [ ] Restore from an encrypted backup; import `.md` files
-- [ ] Tags / folders, trash
+- [ ] Import `.md` files
+- [ ] Folders, trash
 - [ ] Argon2id KDF (WASM, self-hosted) as an option alongside PBKDF2
 - [ ] Recovery key (a second wrap of the DEK, printed once)
 - [ ] TOTP MFA (needs the Identity Platform upgrade; check the free-tier terms)
@@ -146,7 +149,7 @@ DEK ──AES-256-GCM wrap with device KEK──► stored in that device's loca
 |---|---|
 | `index.html` | App shell (all screens and dialogs, no inline JS/CSS) |
 | `src/main.js` | Entry point: boot + module overview |
-| `src/app/*.js` | App modules: `state`, `ui`, `auth`, `vault`, `store` (sync/saving), `grid` (home), `editor` (note dialog, undo/redo), `mdtools`, `export`, `wire` (events/shortcuts), `settings` |
+| `src/app/*.js` | App modules: `state`, `ui`, `auth`, `vault`, `store` (sync/saving), `grid` (home), `editor` (note dialog, undo/redo), `mdtools`, `select`, `tags`, `export`, `restore`, `wire` (events/shortcuts), `settings` |
 | `src/crypto.js` | Key derivation, key wrapping, note encryption |
 | `src/biometric.js` | Fingerprint unlock: passkey + PRF → device key wrapping the vault key |
 | `src/history.js` | Per-note undo/redo for the session (memory only) |
@@ -155,6 +158,7 @@ DEK ──AES-256-GCM wrap with device KEK──► stored in that device's loca
 | `src/search.worker.js` | Runs searches off the main thread (killed after 1.5 s) |
 | `src/markdown.js` | Safe DOM-based Markdown renderer |
 | `src/firebase.js` | Firebase init (session or per-device persistence, memory-only Firestore cache) |
+| `src/offline.js`, `src/sw.template.js` | Offline access: service worker setup and the worker itself |
 | `src/util.js`, `src/icons.js` | DOM helpers, toasts, password strength, SVG icons |
 | `src/styles.css` | UI |
 | `public/` | Favicon, PWA manifest and icons |

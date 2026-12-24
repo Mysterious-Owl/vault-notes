@@ -36,6 +36,22 @@ export function startSync() {
 const BROKEN = Symbol('broken');
 
 /**
+ * Decrypted payload → clean note fields (the reverse of payloadOf). Dates live inside the
+ * encrypted payload; older notes without them fall back to `ts`, the server's write times.
+ */
+export function noteFields(plain, ts) {
+  const validMs = (v) => Number.isFinite(v) && v > 0;
+  return {
+    title: typeof plain.title === 'string' ? plain.title : '',
+    body: typeof plain.body === 'string' ? plain.body : '',
+    pinned: !!plain.pinned,
+    tags: cleanTags(plain.tags),
+    createdAt: validMs(plain.created) ? new Date(plain.created) : ts.createdAt,
+    updatedAt: validMs(plain.modified) ? new Date(plain.modified) : ts.updatedAt,
+  };
+}
+
+/**
  * Apply a batch of Firestore changes. All notes in the batch are decrypted in
  * parallel (Web Crypto runs off the main thread), then applied in order, so
  * unlocking a vault with hundreds of notes doesn't decrypt them one by one.
@@ -72,17 +88,7 @@ export async function applyChanges(changes, epoch, key, uid) {
     // Local edits (unsaved or still being written) always win over older snapshots.
     if (isCurrent && (S.dirty || S.pending > 0) && existing) return;
 
-    // Dates live inside the encrypted payload (keeps imported dates); older notes
-    // without them fall back to the server's write timestamps.
-    const validMs = (v) => Number.isFinite(v) && v > 0;
-    const next = {
-      title: typeof plain.title === 'string' ? plain.title : '',
-      body: typeof plain.body === 'string' ? plain.body : '',
-      pinned: !!plain.pinned,
-      tags: cleanTags(plain.tags),
-      createdAt: validMs(plain.created) ? new Date(plain.created) : ts.createdAt,
-      updatedAt: validMs(plain.modified) ? new Date(plain.modified) : ts.updatedAt,
-    };
+    const next = noteFields(plain, ts);
     const note = existing || { id: c.id };
     const changed = !existing || note.title !== next.title || note.body !== next.body || note.pinned !== next.pinned
       || (note.tags || []).join('\n') !== next.tags.join('\n');
@@ -197,4 +203,3 @@ export function queueDelete(id) {
   });
 }
 
-/** Delete immediately; Undo re-creates it (we still hold the plaintext in memory). */

@@ -403,6 +403,21 @@
         <button class="btn ghost" type="button" data-export="all-json">All notes (.json)</button>
       </div>
       <p class="muted small-text">The encrypted backup is useless without your passphrase. The .md and .json exports are <strong>plain text</strong>.</p>
+      <form id="form-restore" class="stack" novalidate>
+        <label class="field">Restore from an encrypted backup
+          <input type="file" name="file" accept=".json,application/json">
+        </label>
+        <label class="check">
+          <input type="checkbox" name="copies">
+          <span>Also add the backup's version of notes changed since, as separate copies</span>
+        </label>
+        <label class="field" id="restore-pass" hidden>Passphrase of this backup <span class="muted tiny">(the vault passphrase when it was made)</span>
+          <input type="password" name="pass" autocomplete="off" maxlength="1024" spellcheck="false">
+        </label>
+        <button class="btn ghost" type="submit">Restore missing notes</button>
+        <p class="muted small-text">Restoring only adds notes. Nothing you have now is changed or deleted.</p>
+        <p class="form-msg" id="restore-msg" role="alert"></p>
+      </form>
     </section>
 
     <section class="set-section">

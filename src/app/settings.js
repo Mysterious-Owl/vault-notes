@@ -1,4 +1,4 @@
-// Vault Notes — Settings dialog: auto-lock, layout, fingerprint unlock, passphrase change, exports, account.
+// Vault Notes — Settings dialog: auto-lock, layout, fingerprint unlock, passphrase change, exports, restore, account.
 
 import { EmailAuthProvider, reauthenticateWithCredential, sendPasswordResetEmail, signOut } from 'firebase/auth';
 import { serverTimestamp, updateDoc } from 'firebase/firestore';
@@ -12,6 +12,7 @@ import { busy, confirmDialog, msg } from './ui.js';
 import { authError, vaultRef } from './auth.js';
 import { lock } from './vault.js';
 import { doExport } from './export.js';
+import { readBackup, restoreBackup, restoreSummary } from './restore.js';
 
 // ---------- settings ----------
 export function wireSettings() {
@@ -21,6 +22,7 @@ export function wireSettings() {
     $('#set-autolock').value = String(prefs.autolock);
     $('#form-passphrase').reset();
     msg($('#passphrase-msg'), '');
+    resetRestore();
     renderBioSettings();
     renderOfflineSettings();
     dlg.showModal();
@@ -143,6 +145,43 @@ export function wireSettings() {
   for (const b of $$('#dlg-settings [data-export]')) {
     b.addEventListener('click', () => { dlg.close(); doExport(b.dataset.export); });
   }
+
+  // ----- restore from an encrypted backup -----
+  function resetRestore() {
+    $('#form-restore').reset();
+    $('#restore-pass').hidden = true; // only asked for when the backup needs it
+    msg($('#restore-msg'), '');
+  }
+  dlg.addEventListener('close', resetRestore); // don't leave a passphrase in the page
+  $('#form-restore [name=file]').addEventListener('change', () => {
+    $('#form-restore [name=pass]').value = '';
+    $('#restore-pass').hidden = true;
+    msg($('#restore-msg'), '');
+  });
+  $('#form-restore').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const f = e.currentTarget;
+    const m = $('#restore-msg');
+    const file = f.file.files[0];
+    if (!file) return msg(m, 'Choose your encrypted backup file (.json) first.');
+    const btn = f.querySelector('[type=submit]');
+    busy(btn, true, 'Restoring…');
+    msg(m, '');
+    try {
+      const res = await restoreBackup(await readBackup(file), { passphrase: f.pass.value, copies: f.copies.checked });
+      resetRestore();
+      msg(m, restoreSummary(res), res.failed || res.unreadable ? 'error' : 'ok');
+    } catch (err) {
+      if (err.code === 'need-passphrase') {
+        $('#restore-pass').hidden = false;
+        f.pass.focus();
+        f.pass.select();
+      } else if (err.code) console.error(err); // Firestore error
+      msg(m, err.code && err.code !== 'need-passphrase' ? 'Could not restore. Check your connection and try again.' : err.message);
+    } finally {
+      busy(btn, false, 'Restoring…');
+    }
+  });
 
   $('#set-autolock').addEventListener('change', (e) => {
     prefs.autolock = Math.max(1, Math.min(30, parseInt(e.target.value, 10) || 5));

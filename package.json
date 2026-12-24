@@ -8,12 +8,14 @@
     "build": "vite build",
     "preview": "vite preview",
     "deploy": "vite build && firebase deploy --only hosting,firestore",
-    "test": "node tests/run.cjs"
+    "test": "node tests/run.cjs",
+    "test:rules": "node tests/rules.cjs"
   },
   "dependencies": {
     "firebase": "^13.3.0"
   },
   "devDependencies": {
+    "@firebase/rules-unit-testing": "^6.0.0",
     "puppeteer-core": "^23.11.1",
     "vite": "^8.3.8"
   },

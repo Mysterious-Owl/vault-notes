@@ -241,17 +241,3 @@ function secret(value, opts) {
   }, icon('copy'));
   return h('span', { class: 'secret-wrap' }, text, copy);
 }
-
-/** Plain-text preview for the note list; secrets are masked. */
-export function snippet(body, max = 110) {
-  return String(body)
-    .replace(/\|\|[^|\n]+?\|\|/g, '••••')
-    .replace(/```[\s\S]*?(```|$)/g, ' ')
-    .replace(/^\s{0,3}(#{1,6}|>|[-*+]|\d+[.)])\s+/gm, '')
-    .replace(/\[( |x|X)\]\s+/g, '')
-    .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
-    .replace(/[*_~`]/g, '')
-    .replace(/\s+/g, ' ')
-    .trim()
-    .slice(0, max);
-}

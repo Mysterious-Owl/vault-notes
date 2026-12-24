@@ -14,7 +14,10 @@
 //   grid.js      home page cards (masonry)
 //   editor.js    note dialog: view/edit, preview, counts, undo/redo
 //   mdtools.js   Markdown toolbar + list continuation
+//   select.js    multi-select on the home page
+//   tags.js      tags on a note, with suggestions
 //   export.js    exports and encrypted backup
+//   restore.js   restore from an encrypted backup
 //   wire.js      DOM events for home, note dialog and global shortcuts
 //   settings.js  settings dialog
 
