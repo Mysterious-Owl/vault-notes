@@ -679,6 +679,8 @@ input:focus, select:focus { outline: none; border-color: var(--accent); box-shad
 .cv-name { flex: 0 1 auto; }
 .cv-name strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cv-foot .cv-network { margin-left: auto; font-size: 1rem; font-weight: 800; font-style: italic; }
+.cv-foot .cv-network { align-items: flex-end; line-height: 1.2; }
+.cv-network small { font-style: normal; font-weight: 600; }
 .cv-toggle { width: 100%; margin-top: 10px; justify-content: center; }
 
 /* on the home page the plastic is the card */

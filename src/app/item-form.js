@@ -2,7 +2,7 @@
 // { type, kind, values }: `values` holds each field's text by name, also of the other types, so
 // switching type keeps what was typed.
 
-import { BANK_NAMES, NETWORKS, cleanItem, digits, formatNumber, generatePassword, itemHasData, luhnOk, network, ordinal } from '../items.js';
+import { BANK_NAMES, NETWORKS, cardNetwork, cleanItem, digits, formatNumber, generatePassword, itemHasData, luhnOk, network, networkTypes, wrongType } from '../items.js';
 import { h, strength } from '../util.js';
 import { icon } from '../icons.js';
 
@@ -10,7 +10,7 @@ const TEXT = { type: 'text', autocomplete: 'off', autocapitalize: 'off', spellch
 const WORDS = { ...TEXT, autocapitalize: 'words', maxlength: '200' };
 const NUM = { ...TEXT, inputmode: 'numeric' };
 
-const DAYS = [['', 'Not set'], ...Array.from({ length: 31 }, (_, i) => [String(i + 1), `${ordinal(i + 1)} of month`])];
+const DAYS = ['', ...Array.from({ length: 31 }, (_, i) => String(i + 1))].map((d) => [d, d || '–']);
 
 /**
  * Per type: [field name, label, input attributes, 'half' = half width].
@@ -28,6 +28,7 @@ const FIELDS = {
     ['name', 'Name on card', { ...TEXT, autocapitalize: 'characters', maxlength: '60', placeholder: 'Optional' }],
     ['billDay', 'Bill date', { options: DAYS }, 'half'],
     ['dueDay', 'Due date', { options: DAYS }, 'half'],
+    ['networkType', 'Network type', { options: [] }],
   ],
   gift: [
     ['title', 'Store or brand', { ...WORDS, placeholder: 'e.g. Amazon' }],
@@ -94,7 +95,7 @@ function notesBox(values) {
 const FORMATTERS = { number: formatNumber, expiry: formatExpiry };
 
 function field(values, [name, label, { options, suggest, ...attrs }, size], onSubmit) {
-  if (options) return h('label', { class: `field ${size}` }, label, dropdown(values, name, options));
+  if (options) return h('label', { class: `field${size ? ` ${size}` : ''}` }, label, dropdown(values, name, options));
   const list = suggest ? `if-list-${name}` : null;
   const input = h('input', { ...attrs, list, dataset: { f: name } });
   input.value = values[name] || '';
@@ -102,7 +103,7 @@ function field(values, [name, label, { options, suggest, ...attrs }, size], onSu
     // format while typing at the end; leave the text alone when correcting in the middle
     if (FORMATTERS[name] && input.selectionStart === input.value.length) input.value = FORMATTERS[name](input.value, values[name] || '');
     values[name] = input.value;
-    if (name === 'number') showNetwork(input.closest('.if-form'), input.value);
+    if (name === 'number') networkChanged(input.closest('.if-form'), values);
   });
   input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); onSubmit(); } });
   if (name === 'password') return withGenerator(values, label, input);
@@ -113,17 +114,28 @@ function field(values, [name, label, { options, suggest, ...attrs }, size], onSu
 
 function dropdown(values, name, options) {
   const now = values[name] || '';
+  if (name === 'networkType') options = typeOptions(values);
   const all = options.some(([v]) => v === now) ? options : [...options, [now, now]]; // picked in a newer version
   const select = h('select', { autocomplete: 'off', dataset: { f: name } }, ...all.map(([v, text]) => h('option', { value: v }, text)));
   select.value = now;
   if (name === 'network') select.options[0].textContent = autoText(values.number);
-  select.addEventListener('change', () => { values[name] = select.value; });
+  select.addEventListener('change', () => {
+    values[name] = select.value;
+    if (name === 'network') networkChanged(select.closest('.if-form'), values);
+  });
   return select;
 }
 
 /** The network dropdown's first choice says what the number gives: "Auto (Visa)". */
 const autoText = (number) => { const x = network(number || ''); return x ? `Auto (${x})` : 'Auto'; };
-const showNetwork = (form, number) => { form.querySelector('[data-f=network]').options[0].textContent = autoText(number); };
+const typeOptions = (values) => [['', '–'], ...networkTypes(cardNetwork({ network: '', number: '', ...values })).map((x) => [x, x])];
+
+/** The number or the network changed: update "Auto (…)" and the network types to choose from. */
+function networkChanged(form, values) {
+  form.querySelector('[data-f=network]').options[0].textContent = autoText(values.number);
+  if (wrongType(cardNetwork(values), values.networkType)) values.networkType = '';
+  form.querySelector('[data-f=networkType]').replaceWith(dropdown(values, 'networkType'));
+}
 
 /** Points out a mistyped card number (its check digit doesn't match) after leaving the field. */
 function typoWarning(input) {

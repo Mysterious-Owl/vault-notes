@@ -1,11 +1,11 @@
 // Cards, gift cards and passwords: the pure logic (no DOM). An item is a note with an extra `item` object in
 // its encrypted payload; the note's title is the bank / store / site and its body holds free-form notes.
-//   card: { type:'card', kind:'credit'|'debit', bank, network ('' = from the number), number, name,
-//           expiry:'MM/YY', cvv, pin, billDay, dueDay: '1'…'31' (day of the month, credit cards only) }
+//   card: { type:'card', kind:'credit'|'debit', bank, network ('' = from the number), networkType, number,
+//           name, expiry:'MM/YY', cvv, pin, billDay, dueDay: '1'…'31' (day of the month, credit cards only) }
 //   login: { type:'login', username, password, url }
 //   gift: { type:'gift', code, pin, amount, expiry:'YYYY-MM-DD', usedAt: epoch ms | 0 }
 
-import { fmtDay, isoDay } from './dates.js';
+import { isoDay } from './dates.js';
 
 /**
  * What differs per type:
@@ -18,16 +18,16 @@ import { fmtDay, isoDay } from './dates.js';
  */
 const TYPES = {
   card: {
-    fields: { bank: 60, network: 20, number: 23, name: 60, expiry: 5, cvv: 4, pin: 12, billDay: 2, dueDay: 2 },
+    fields: { bank: 60, network: 20, networkType: 30, number: 23, name: 60, expiry: 5, cvv: 4, pin: 12, billDay: 2, dueDay: 2 },
     clean: (out, raw) => {
       out.kind = raw.kind === 'debit' ? 'debit' : 'credit';
       out.number = digits(out.number).slice(0, 19);
       for (const k of ['billDay', 'dueDay']) if (out.kind === 'debit' || !(+out[k] >= 1 && +out[k] <= 31)) out[k] = '';
     },
     label: (it) => (it.kind === 'debit' ? 'Debit card' : 'Credit card'),
-    search: (it) => [it.bank, cardNetwork(it), it.number.slice(-4), it.name],
-    rows: (it) => [['Bank', it.bank], ['Network', cardNetwork(it)], ['Number', formatNumber(it.number)], ['Name', it.name], ['Expires', it.expiry], ['CVV', it.cvv], ['PIN', it.pin],
-      ['Bill date', everyMonth(it.billDay)], ['Due date', everyMonth(it.dueDay)]],
+    search: (it) => [it.bank, cardNetwork(it), it.networkType, it.number.slice(-4), it.name],
+    rows: (it) => [['Bank', it.bank], ['Network', cardNetwork(it)], ['Network type', it.networkType], ['Number', formatNumber(it.number)], ['Name', it.name], ['Expires', it.expiry], ['CVV', it.cvv], ['PIN', it.pin],
+      ['Bill date', ordinal(it.billDay)], ['Due date', ordinal(it.dueDay)]],
   },
   gift: {
     fields: { code: 80, pin: 20, amount: 30, expiry: 10 },
@@ -76,6 +76,18 @@ export function network(number) {
 }
 
 export const NETWORKS = ['Visa', 'Mastercard', 'RuPay', 'Amex', 'Diners', 'Discover', 'JCB', 'Maestro', 'UnionPay'];
+const NETWORK_TYPES = {
+  Visa: ['Classic', 'Gold', 'Platinum', 'Signature', 'Infinite'],
+  Mastercard: ['Standard', 'Gold', 'Titanium', 'Platinum', 'World', 'World Elite'],
+  RuPay: ['Classic', 'Platinum', 'Select'],
+  Amex: ['Green', 'Gold', 'Platinum', 'Centurion'],
+};
+const ALL_TYPES = [...new Set(Object.values(NETWORK_TYPES).flat())];
+/** The types to choose from; every type while the network isn't known. */
+export const networkTypes = (net) => (net ? NETWORK_TYPES[net] || ['Classic', 'Gold', 'Platinum'] : ALL_TYPES);
+/** Whether a type belongs to other networks only (Visa has no "World Elite"). */
+export const wrongType = (net, type) => ALL_TYPES.includes(type) && !networkTypes(net).includes(type);
+
 /** The network that was picked, or else the one the number belongs to. */
 export const cardNetwork = (item) => item.network || network(item.number);
 
@@ -135,19 +147,8 @@ export function expiryText(item) {
   return d ? d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : '';
 }
 
-// ---------- bill and due dates ----------
-export const ordinal = (d) => `${d}${(d % 100 > 10 && d % 100 < 14) ? 'th' : ['th', 'st', 'nd', 'rd'][d % 10] || 'th'}`;
-const everyMonth = (day) => (day ? `${ordinal(+day)} of every month` : '');
-
-/** The next date (today included) with this day of the month; a shorter month uses its last day. */
-export function nextMonthly(day, now = new Date()) {
-  const inMonth = (m) => new Date(now.getFullYear(), m, Math.min(+day, new Date(now.getFullYear(), m + 1, 0).getDate()));
-  const d = inMonth(now.getMonth());
-  return d.getDate() >= now.getDate() ? d : inMonth(now.getMonth() + 1);
-}
-
-/** "5th of every month, next on 5 Jan" */
-export const monthlyText = (day) => (day ? `${everyMonth(day)}, next on ${fmtDay(nextMonthly(day))}` : '');
+/** Day of the month: 5 → "5th", '' → '' */
+export const ordinal = (d) => (d ? `${d}${(d > 10 && d < 14) ? 'th' : ['th', 'st', 'nd', 'rd'][d % 10] || 'th'}` : '');
 
 // ---------- passwords ----------
 /** What was typed as the website → a full address ("github.com" → "https://github.com"), or ''. */

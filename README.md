@@ -89,11 +89,11 @@ The home page shows all notes as cards (Pinned first, then Others). Grid / list 
 Add one with the **card button** above **+** (or **+** while *Cards*, *Gift cards* or *Passwords* is showing).
 The buttons at the top of the home page show everything or only one kind.
 
-- **Credit / debit cards**: type, bank, card name, number, network, expiry, CVV, PIN, name, notes, and for credit cards
-  the bill date and due date (a day of the month); fill in only what you want. The network is worked out from
+- **Credit / debit cards**: type, bank, card name, number, network, expiry, network type (e.g. Visa Signature),
+  CVV, PIN, name, notes, and for credit cards the bill date and due date (a day of the month); fill in only what you want. The network is worked out from
   the number unless you pick one. A mistyped number is pointed out.
 - **Card viewer**: an opened card looks like the real one. Tap it, or **Show card details**, to see the number and
-  CVV on it together. The details below show when the next bill and payment are due.
+  CVV on it together.
 - **Gift cards**: store, code, PIN, balance, valid-until date and notes. **Mark as used** greys the card
   out and moves it to the end (tap again to undo). "Expires soon" appears 30 days ahead.
 - **Passwords**: site, username, password, website and notes, with a strength rating and a generator

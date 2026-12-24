@@ -1,7 +1,7 @@
 // Vault Notes — How cards, gift cards and passwords look: the coloured card (home page and dialog)
 // and the rows of details in the dialog.
 
-import { cardNetwork, expiryState, expiryText, formatNumber, fullUrl, hostOf, itemLabel, maskNumber, maskTail, monthlyText } from '../items.js';
+import { cardNetwork, expiryState, expiryText, formatNumber, fullUrl, hostOf, itemLabel, maskNumber, maskTail, ordinal } from '../items.js';
 import { renderMarkdown, safeUrl } from '../markdown.js';
 import { copySensitive, h } from '../util.js';
 import { fmtDate } from '../dates.js';
@@ -17,13 +17,14 @@ const VIEWS = {
       ['Bank', it.bank],
       ['Type', it.kind === 'debit' ? 'Debit' : 'Credit', { copy: null }],
       ['Network', cardNetwork(it), { copy: null }],
+      ['Network type', it.networkType, { copy: null }],
       ['Card number', formatNumber(it.number), { shown: maskTail(it.number), copy: it.number }],
       ['Expires', it.expiry, { state }],
       ['CVV', it.cvv, { shown: '•••' }],
       ['Name on card', it.name],
       ['PIN', it.pin, { shown: '••••' }],
-      ['Bill date', monthlyText(it.billDay), { copy: null }],
-      ['Due date', monthlyText(it.dueDay), { copy: null }],
+      ['Bill date', ordinal(it.billDay), { copy: null }],
+      ['Due date', ordinal(it.dueDay), { copy: null }],
     ],
   },
   gift: {
@@ -86,7 +87,7 @@ function cardViewer(n) {
       it.name ? part('Name', h('strong', null, it.name), 'cv-name') : null,
       it.expiry ? part('Expires', h('strong', null, it.expiry)) : null,
       it.cvv ? part('CVV', cvv) : null,
-      h('span', { class: 'cv-network' }, cardNetwork(it))));
+      h('span', { class: 'cv-network' }, cardNetwork(it), it.networkType ? h('small', null, it.networkType) : null)));
   let open = false;
   const draw = () => {
     number.textContent = (open ? formatNumber : maskNumber)(it.number) || '•••• •••• •••• ••••';
