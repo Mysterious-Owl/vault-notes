@@ -9,6 +9,8 @@ import { closeNote, deleteCurrent, editAtPoint, keepCaretVisible, markDirty, new
 import { applyMd, handleListEnter, insertText } from './mdtools.js';
 import { doExport } from './export.js';
 import { wireTags } from './tags.js';
+import { newItem, wireItems } from './items.js';
+import { wireShare } from './share.js';
 import { clearSelection, closeMenu, selectAll, selectRange, selecting, toggleSelect, wireSelection } from './select.js';
 
 // ---------- app wiring ----------
@@ -17,7 +19,14 @@ export function wireApp() {
 
   // top bar: logo locks; floating + creates a note; layout lives in Settings
   $('#btn-brand').addEventListener('click', () => lock());
-  $('#btn-fab').addEventListener('click', () => newNote());
+  const addShown = () => (S.filter === 'card' || S.filter === 'gift' ? newItem(S.filter) : newNote());
+  $('#btn-fab').addEventListener('click', () => { if (search?.filtering()) newNote(); else addShown(); });
+  $('#btn-fab-card').addEventListener('click', () => newItem('card'));
+  for (const b of $$('#type-filter [data-type]')) {
+    b.addEventListener('click', () => { S.filter = b.dataset.type; $('#home').scrollTop = 0; renderList(); });
+  }
+  wireItems();
+  wireShare();
   for (const b of $$('#set-layout [data-layout]')) b.addEventListener('click', () => setLayout(b.dataset.layout));
 
   // cards: single click = view, double click = edit.

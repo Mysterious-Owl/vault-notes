@@ -53,22 +53,30 @@ export function toast(message, kind = 'info', ms = 3200, action = null) {
 
 // ---------- clipboard (auto-clears) ----------
 let clipTimer;
+let clipDue = false; // the 30 s passed while another app was in front: clear on return
+async function clearClipboard() {
+  try {
+    await navigator.clipboard.writeText('');
+    clipDue = false;
+  } catch {
+    clipDue = true; // browsers only allow this while the page has focus
+  }
+}
+window.addEventListener('focus', () => { if (clipDue) clearClipboard(); });
+
+/** Copy, and clear the clipboard after 30 s. Resolves to true if the copy worked. */
 export async function copySensitive(text, label = 'Copied') {
   try {
     await navigator.clipboard.writeText(text);
   } catch {
     toast('Clipboard is not available here.', 'error');
-    return;
+    return false;
   }
   toast(`${label} — clipboard clears in 30s`, 'ok');
   clearTimeout(clipTimer);
-  clipTimer = setTimeout(async () => {
-    try {
-      await navigator.clipboard.writeText('');
-    } catch {
-      /* page not focused; nothing we can do */
-    }
-  }, 30_000);
+  clipDue = false;
+  clipTimer = setTimeout(clearClipboard, 30_000);
+  return true;
 }
 
 // ---------- password strength (heuristic) ----------

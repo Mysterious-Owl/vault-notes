@@ -16,6 +16,8 @@
 //   mdtools.js   Markdown toolbar + list continuation
 //   select.js    multi-select on the home page
 //   tags.js      tags on a note, with suggestions
+//   items.js     cards and gift cards: look, dialog (logic: ../items.js)
+//   share.js     text shared from other apps
 //   export.js    exports and encrypted backup
 //   restore.js   restore from an encrypted backup
 //   wire.js      DOM events for home, note dialog and global shortcuts
@@ -24,7 +26,7 @@
 import './styles.css';
 import { onAuthStateChanged } from 'firebase/auth';
 import { getServices, offlineEnabled } from './firebase.js';
-import { registerOffline, unregisterOffline } from './offline.js';
+import { registerOffline, registerShare, unregisterOffline } from './offline.js';
 import { createSearch } from './search.js';
 import { $, copySensitive } from './util.js';
 import { mountIcons } from './icons.js';
@@ -36,6 +38,7 @@ import { renderList, sortedNotes } from './app/grid.js';
 import { openNote } from './app/editor.js';
 import { wireApp } from './app/wire.js';
 import { wireSettings } from './app/settings.js';
+import { receiveShare } from './app/share.js';
 
 main();
 
@@ -65,9 +68,11 @@ function main() {
     onResults: renderList,
     copy: copySensitive,
   }));
+  receiveShare().catch(console.error); // opened by sharing text from another app?
   const action = readActionLink();
   if (action) handleAction(action).catch(fatal);
   onAuthStateChanged(auth, (user) => route(user).catch(fatal));
+  registerShare().catch((e) => console.warn('Sharing to the app is unavailable:', e));
   // Offline access: install/update the app shell, or remove one left behind.
   if (offlineEnabled()) registerOffline().catch((e) => console.warn('Offline app shell unavailable:', e));
   else if (navigator.serviceWorker?.controller) unregisterOffline().catch(() => {});

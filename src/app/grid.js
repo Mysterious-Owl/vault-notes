@@ -5,21 +5,25 @@ import { $, $$, fmtDate, fmtFull, h } from '../util.js';
 import { icon } from '../icons.js';
 import { S, prefs, savePrefs, search } from './state.js';
 import { syncSelection } from './select.js';
+import { plastic } from './items.js';
+import { itemLabel } from '../items.js';
 
 // ---------- home grid ----------
 export const CARD_MIN = 240;  // px — minimum card column width
 export const CARD_GAP = 16;
 export const cardCache = new Map(); // id -> {key, el}  (decrypted DOM; wiped on lock)
 
+const isUsed = (n) => !!n.item?.usedAt; // used gift cards go last
+
 /** Notes shown on the home page (drafts that were never saved are excluded). */
 export function sortedNotes() {
   return [...S.notes.values()]
     .filter((n) => !n.unsaved)
-    .sort((a, b) => (b.pinned - a.pinned) || (b.updatedAt - a.updatedAt));
+    .sort((a, b) => (b.pinned - a.pinned) || (isUsed(a) - isUsed(b)) || (b.updatedAt - a.updatedAt));
 }
 
-export const displayTitle = (n) => n.title.trim() || n.body.trim().split('\n')[0].replace(/^#+\s*/, '').replace(/\|\|[^|\n]+?\|\|/g, '••••').slice(0, 80) || 'Untitled';
-export const isEmptyNote = (n) => !n.title.trim() && !n.body.trim();
+export const displayTitle = (n) => n.title.trim() || (n.item && itemLabel(n.item)) || n.body.trim().split('\n')[0].replace(/^#+\s*/, '').replace(/\|\|[^|\n]+?\|\|/g, '••••').slice(0, 80) || 'Untitled';
+export const isEmptyNote = (n) => !n.title.trim() && !n.body.trim() && !n.item;
 
 export function scheduleList() {
   cancelAnimationFrame(S.listRaf);
@@ -43,10 +47,13 @@ export function buildCard(n, filtering) {
   }
   if (n.pinned) card.append(h('span', { class: 'cn-pin', title: 'Pinned' }, icon('pin')));
   card.append(h('span', { class: 'cn-check', title: 'Select', 'aria-hidden': 'true' }, icon('check')));
-  if (n.title.trim()) card.append(h('h3', { class: 'cn-title' }, filtering ? search.titleNodes(n, n.title) : n.title));
+  if (n.item) {
+    card.classList.add('item');
+    card.append(plastic(n, filtering ? search.titleNodes(n, displayTitle(n)) : displayTitle(n)));
+  } else if (n.title.trim()) card.append(h('h3', { class: 'cn-title' }, filtering ? search.titleNodes(n, n.title) : n.title));
   const snip = filtering ? search.snippetNodes(n) : null;
   if (snip) card.append(h('p', { class: 'cn-snippet' }, snip));
-  else if (n.body.trim()) card.append(h('div', { class: 'cn-body md' }, renderMarkdown(n.body.slice(0, 3000))));
+  else if (n.item) { /* the card itself says enough */ } else if (n.body.trim()) card.append(h('div', { class: 'cn-body md' }, renderMarkdown(n.body.slice(0, 3000))));
   else if (!n.title.trim()) card.append(h('p', { class: 'cn-snippet muted' }, 'Empty note'));
   if (n.tags?.length) {
     const hits = filtering ? search.tagHits(n) : null;
@@ -58,7 +65,7 @@ export function buildCard(n, filtering) {
 
 export function cardFor(n, filtering) {
   if (filtering) return buildCard(n, true);
-  const key = `${n.broken ? 1 : 0}|${n.pinned ? 1 : 0}|${+n.updatedAt}|${(n.tags || []).join('\u0001')}|${n.title}|${n.body}`;
+  const key = `${n.broken ? 1 : 0}|${n.pinned ? 1 : 0}|${+n.updatedAt}|${(n.tags || []).join('\u0001')}|${JSON.stringify(n.item || 0)}|${n.title}|${n.body}`;
   const hit = cardCache.get(n.id);
   if (hit && hit.key === key) {
     // refresh the relative time only
@@ -118,7 +125,9 @@ export function renderList() {
   if (!S.key) return;
   const filtering = !!search?.filtering();
   const all = sortedNotes();
-  const shown = filtering ? all.filter((n) => !n.broken && search.hits(n.id)) : all;
+  const type = filtering ? 'all' : S.filter; // a search always looks at everything
+  const shown = filtering ? all.filter((n) => !n.broken && search.hits(n.id))
+    : all.filter((n) => type === 'all' || (n.item?.type || 'note') === type);
   const pinned = shown.filter((n) => n.pinned);
   const others = shown.filter((n) => !n.pinned);
 
@@ -130,7 +139,19 @@ export function renderList() {
   const scroll = home.scrollTop;
   const focused = home.contains(document.activeElement) ? document.activeElement : null;
 
-  $('#note-count').textContent = `${all.length} note${all.length === 1 ? '' : 's'}`;
+  const word = all.some((n) => n.item) ? 'item' : 'note';
+  $('#note-count').textContent = `${all.length} ${word}${all.length === 1 ? '' : 's'}`;
+  for (const b of $$('#type-filter [data-type]')) {
+    const on = b.dataset.type === type;
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-pressed', String(on));
+    b.disabled = filtering;
+  }
+  // + adds what you're looking at; the small button above it adds a card from the other views
+  const adds = { card: 'New card', gift: 'New gift card' }[type];
+  $('#btn-fab').title = adds || 'New note (Alt+N)';
+  $('#btn-fab').setAttribute('aria-label', adds || 'New note');
+  $('#btn-fab-card').hidden = !!adds;
   $('#sec-pinned').hidden = !pinned.length;
   $('#lbl-others').hidden = !pinned.length || !others.length;
   layoutGrid($('#grid-pinned'), pinned.map((n) => cardFor(n, filtering)));
@@ -141,7 +162,9 @@ export function renderList() {
   syncSelection();
 
   $('#home-empty').hidden = shown.length > 0;
-  $('#home-empty-text').textContent = filtering ? search.emptyMessage() : 'Notes you add appear here';
+  $('#home-empty-text').textContent = filtering ? search.emptyMessage()
+    : { card: 'Save your credit and debit cards here', gift: 'Save your gift cards here, and mark them once used' }[type] || 'Notes you add appear here';
+  $('#home-empty .shortcuts').hidden = type === 'card' || type === 'gift';
 
   // drop cached cards of deleted notes
   for (const id of cardCache.keys()) if (!S.notes.has(id)) cardCache.delete(id);

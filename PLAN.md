@@ -27,7 +27,7 @@ Two separate secrets:
 ```
 vault passphrase ──PBKDF2-SHA256 (600,000 iters, 16-byte random salt)──► KEK (AES-256)
 random 256-bit DEK ──AES-256-GCM wrap with KEK (AAD = uid)──────────────► wrappedKey (stored)
-note {title, body, pinned, created, modified}
+note {title, body, pinned, tags?, item? (card / gift card), created, modified}
         ──pad to 256 B──AES-256-GCM(DEK, random 96-bit IV, AAD = uid + noteId)──► ciphertext (stored)
 
 optional, per device (fingerprint unlock):
@@ -106,7 +106,9 @@ DEK ──AES-256-GCM wrap with device KEK──► stored in that device's loca
 - Plaintext exports need an explicit confirmation.
 - localStorage holds only UI preferences (layout, auto-lock time, search toggles) and, on devices with
   fingerprint unlock, the passkey-wrapped vault key. Never note data or search terms.
-- **Service worker only when asked**: by default there is none, so the PWA always loads the latest deployed code. With *Offline access* on, /sw.js (generated at build time with the exact file list) caches the app files, serves the page network-first (cached copy only when offline), and Firestore keeps encrypted documents in IndexedDB.
+- **Shared text stays on the device**: Android hands it over as a POST to `/share`. A tiny service worker (`/share-sw.js`, scope `/share` only, on every device) answers it, holds the text in memory for up to a minute and caches nothing. Without that worker (e.g. site data cleared, then shared before opening the app) the browser would send that one text to the web host over HTTPS.
+- Any website can post text to `/share`, so shared text is never saved without you choosing to.
+- **Offline service worker only when asked**: by default nothing is cached, so the PWA always loads the latest deployed code. With *Offline access* on, /sw.js (generated at build time with the exact file list) caches the app files, serves the page network-first (cached copy only when offline), and Firestore keeps encrypted documents in IndexedDB.
 
 ---
 
@@ -125,6 +127,8 @@ DEK ──AES-256-GCM wrap with device KEK──► stored in that device's loca
       (clickable checkboxes), quotes, links, horizontal rules, `||secrets||`
 - [x] Export: note → `.md`, all → `.md`, all → `.json`, **encrypted backup** → `.json`
 - [x] Restore from an encrypted backup (adds missing notes, never overwrites; works across vaults)
+- [x] Credit / debit cards and gift cards (balance, expiry, mark as used), filters on the home page
+- [x] Share text from other Android apps into a note, card or gift card
 - [x] Tags with suggestions, encrypted with the note and searchable
 - [x] Installable PWA + fingerprint/face unlock per device (WebAuthn passkeys + PRF)
 - [x] Live sync across devices (Firestore listeners)
@@ -149,7 +153,7 @@ DEK ──AES-256-GCM wrap with device KEK──► stored in that device's loca
 |---|---|
 | `index.html` | App shell (all screens and dialogs, no inline JS/CSS) |
 | `src/main.js` | Entry point: boot + module overview |
-| `src/app/*.js` | App modules: `state`, `ui`, `auth`, `vault`, `store` (sync/saving), `grid` (home), `editor` (note dialog, undo/redo), `mdtools`, `select`, `tags`, `export`, `restore`, `wire` (events/shortcuts), `settings` |
+| `src/app/*.js` | App modules: `state`, `ui`, `auth`, `vault`, `store` (sync/saving), `grid` (home), `editor` (note dialog, undo/redo), `mdtools`, `select`, `tags`, `items`, `share`, `export`, `restore`, `wire` (events/shortcuts), `settings` |
 | `src/crypto.js` | Key derivation, key wrapping, note encryption |
 | `src/biometric.js` | Fingerprint unlock: passkey + PRF → device key wrapping the vault key |
 | `src/history.js` | Per-note undo/redo for the session (memory only) |
@@ -158,6 +162,8 @@ DEK ──AES-256-GCM wrap with device KEK──► stored in that device's loca
 | `src/search.worker.js` | Runs searches off the main thread (killed after 1.5 s) |
 | `src/markdown.js` | Safe DOM-based Markdown renderer |
 | `src/firebase.js` | Firebase init (session or per-device persistence, memory-only Firestore cache) |
+| `src/items.js` | Card / gift card logic and recognising shared text (no DOM) |
+| `public/share-sw.js` | Share receiver: keeps shared text on the device |
 | `src/offline.js`, `src/sw.template.js` | Offline access: service worker setup and the worker itself |
 | `src/util.js`, `src/icons.js` | DOM helpers, toasts, password strength, SVG icons |
 | `src/styles.css` | UI |

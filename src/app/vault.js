@@ -12,6 +12,8 @@ import { saveNow, startSync } from './store.js';
 import { cardCache, renderList } from './grid.js';
 import { clearSelection } from './select.js';
 import { resetEditor } from './editor.js';
+import { resetItem, saveItem } from './items.js';
+import { resetShare, showShare } from './share.js';
 
 // ---------- vault ----------
 export function showVault(mode) {
@@ -133,6 +135,7 @@ export function enterApp(key) {
   startSync();
   startIdle();
   search?.warm(); // load the search worker now, not on the first search
+  showShare(); // text shared from another app was waiting for the unlock
 }
 
 /**
@@ -144,6 +147,7 @@ export async function lock(message, silent = false) {
   if (!S.key || S.locking) return;
   S.locking = true;
   try {
+    saveItem();
     saveNow();
     await Promise.race([S.saveChain, sleep(2500)]);
   } finally {
@@ -161,6 +165,8 @@ export async function lock(message, silent = false) {
   stopIdle();
   S.openSnapshot = null;
   // wipe decrypted content from the DOM
+  resetItem();
+  resetShare();
   for (const d of $$('dialog[open]')) d.close(); // S.currentId is already null: no save/delete
   $('#grid-pinned').replaceChildren();
   $('#grid-others').replaceChildren();

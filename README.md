@@ -84,6 +84,31 @@ The home page shows all notes as cards (Pinned first, then Others). Grid / list 
 | Restore | Settings → **Export & backup** → choose an encrypted backup → **Restore missing notes**. See *Backups* below |
 | Change passphrase | Settings (needs your account password and the current passphrase) |
 
+### Cards and gift cards
+
+Add one with the **card button** above **+** (or **+** while *Cards* or *Gift cards* is showing).
+The buttons at the top of the home page show everything, only notes, only cards or only gift cards.
+
+- **Credit / debit cards**: bank, number, expiry, CVV, name, PIN and notes; fill in only what you want.
+  A mistyped number is pointed out.
+- **Gift cards**: store, code, PIN, balance, valid-until date and notes. **Mark as used** greys the card
+  out and moves it to the end (tap again to undo). "Expires soon" appears 30 days ahead.
+- Tap a card to open it. Number, code, CVV and PIN stay hidden until you tap the eye; the copy button
+  works without showing them, and the clipboard clears after 30 s. Browsers only allow that while the
+  app is in front, so if you've switched apps it clears when you come back.
+- Leaving the form saves it, like a note; **Discard** / **Cancel** doesn't.
+- Everything is encrypted like a note. Search finds cards by name, bank, network, last 4 digits or
+  "used", never by the full number, code, CVV or PIN. Backup, restore, select, pin and delete work too.
+
+### Sharing from other apps (Android)
+
+With the app installed (see below), select text or tap **Share** in any app and choose **Vault Notes**.
+Unlock, then save it as a note, a card or a gift card; the likely one is highlighted and the form is
+filled in with what was recognised (number, code, PIN, amount, date…). Check it before saving.
+The text is caught on the phone and kept in memory until you save it, never written to disk unencrypted.
+If you installed the app before this feature, open it once after updating; Android can take a day or so
+to list it, and reinstalling usually speeds that up. iPhones don't offer this to web apps.
+
 ### Search
 
 Click the search bar (<kbd>Alt</kbd>+<kbd>S</kbd>): it widens and a second line with the options below appears (on phones the logo and settings slide away so search gets the full width). Cards are filtered as you type, with matches highlighted. Search covers titles, text and tags. On a phone, **Back** leaves search (from a note opened out of the results, Back returns to the results first).
@@ -175,6 +200,8 @@ src/app/editor.js        note dialog: view/edit, preview, counts, undo/redo
 src/app/mdtools.js       Markdown toolbar + list continuation
 src/app/select.js        multi-select on the home page and its actions
 src/app/tags.js          tags on a note, with suggestions
+src/app/items.js         cards and gift cards: look, view/edit dialog
+src/app/share.js         text shared from other apps
 src/app/export.js        exports and encrypted backup
 src/app/restore.js       restore from an encrypted backup
 src/app/wire.js          DOM events + global keyboard shortcuts
@@ -187,6 +214,8 @@ src/searchcore.js        matching helpers shared with the worker
 src/search.worker.js     search worker (killed after 1.5 s)
 src/markdown.js          safe Markdown renderer (DOM nodes, no HTML parsing)
 src/firebase.js          Firebase init
+src/items.js             card / gift card logic, recognising shared text
+public/share-sw.js       share receiver (service worker for /share only)
 src/offline.js           offline access: installs / removes the service worker
 src/sw.template.js       the service worker (built into /sw.js by vite.config.js)
 src/util.js, icons.js    helpers, SVG icons
@@ -214,8 +243,8 @@ Screenshots go to `tests/output/` (git-ignored).
 
 Suites (`tests/suites/`): `e2e` (main flows, search, undo, layout, lock), `bio` (fingerprint
 unlock with a virtual authenticator), `fallback` (search when the worker can't start),
-`info`, `keyboard`, `mobile-search`, `offline` (service worker + cached vault), `phone`,
-`restore` (backup restore), `select` (multi-select), `tags`, `undo`.
+`info`, `items` (cards and gift cards), `keyboard`, `mobile-search`, `offline` (service worker + cached vault), `phone`,
+`restore` (backup restore), `select` (multi-select), `share` (from other apps), `tags`, `undo`.
 
 The fakes don't apply `firestore.rules`, so `npm run test:rules` (`tests/rules.cjs`) checks those
 separately: what the owner may do, what malformed data is refused, and that everyone else is locked

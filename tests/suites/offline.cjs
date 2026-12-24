@@ -30,7 +30,7 @@ const PASS = 'violet tractor ocean pencil 42';
   await p.click('#btn-fab'); await sleep(200);
   await p.keyboard.type('Online note'); await p.keyboard.press('Escape'); await sleep(400);
 
-  check('no service worker by default', (await p.evaluate(async () => (await navigator.serviceWorker.getRegistrations()).length)) === 0);
+  check('no service worker by default', (await p.evaluate(async () => (await navigator.serviceWorker.getRegistrations()).filter((r) => !r.scope.endsWith('/share')).length)) === 0);
   check('memory-only cache by default', (await p.evaluate(() => window.__fsPersistent)) === false);
 
   // turn on
@@ -40,7 +40,7 @@ const PASS = 'violet tractor ocean pencil 42';
   await p.click('#btn-offline-on');
   await p.waitForFunction(() => !document.getElementById('btn-offline-off').hidden, { timeout: 15000 });
   const sw = await p.evaluate(async () => {
-    const regs = await navigator.serviceWorker.getRegistrations();
+    const regs = (await navigator.serviceWorker.getRegistrations()).filter((r) => !r.scope.endsWith('/share')); // the share receiver is always there
     const keys = await caches.keys();
     const files = keys.length ? (await (await caches.open(keys[0])).keys()).map((r) => new URL(r.url).pathname) : [];
     return { regs: regs.length, active: regs[0]?.active?.scriptURL, keys, files };
@@ -102,13 +102,15 @@ const PASS = 'violet tractor ocean pencil 42';
   await p.click('#confirm-ok');
   await sleep(2500);
   const gone = await p.evaluate(async () => ({
-    regs: (await navigator.serviceWorker.getRegistrations()).length,
+    regs: (await navigator.serviceWorker.getRegistrations()).filter((r) => !r.scope.endsWith('/share')).length,
+    share: (await navigator.serviceWorker.getRegistrations()).some((r) => r.scope.endsWith('/share')),
     caches: (await caches.keys()).length,
     flag: localStorage.getItem('vn-offline'),
     fs: localStorage.getItem('__fakefs'),
     persistent: window.__fsPersistent,
   }));
   check('turned off: service worker, cached files and on-device notes removed', gone.regs === 0 && gone.caches === 0 && gone.flag === null && gone.fs === null && gone.persistent === false, JSON.stringify(gone));
+  check('the share receiver stays', gone.share);
 
   console.log(`\n${pass} passed, ${fail} failed`);
   console.log(errors.length ? 'PAGE ERRORS: ' + errors.join('; ') : 'no page errors');

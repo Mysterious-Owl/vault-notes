@@ -57,7 +57,7 @@ async function openBackup(data, passphrase) {
   return notes;
 }
 
-const contentKey = (n) => JSON.stringify([n.title, n.body, n.tags || []]);
+const contentKey = (n) => JSON.stringify([n.title, n.body, n.tags || [], n.item || null]);
 
 /**
  * @param {object} data        from readBackup()

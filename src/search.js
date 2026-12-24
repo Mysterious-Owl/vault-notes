@@ -11,6 +11,7 @@
 
 import workerUrl from './search.worker.js?worker&url';
 import { buildRegex, findHits, secretSpans } from './searchcore.js';
+import { itemSearchText } from './items.js';
 import { $, h, toast } from './util.js';
 
 const TIMEOUT_MS = 1500;
@@ -148,8 +149,9 @@ function runOnMainThread({ source, flags, notes }) {
   return { results, total, truncated };
 }
 
-/** A note's tags as searchable text: one tag per line (so ^ and $ work per tag in multiline mode). */
-const tagText = (n) => (n.tags?.length ? n.tags.join('\n') : '');
+/** Searchable text besides title and body, one entry per line (so ^ and $ work per entry): the
+ *  tags (first: tagHits relies on it), then a card's type, network, last 4 digits… never secrets. */
+const tagText = (n) => [...(n.tags || []), ...(n.item ? [itemSearchText(n.item)] : [])].join('\n');
 
 async function runSearch(payload) {
   cancelInflight();

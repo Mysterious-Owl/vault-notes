@@ -212,6 +212,13 @@
     </header>
 
     <main class="home" id="home" tabindex="-1">
+      <div class="type-filter" id="type-filter" role="group" aria-label="Show">
+        <button type="button" data-type="all" class="on" aria-pressed="true">All</button>
+        <button type="button" data-type="note" data-icon="note" aria-pressed="false">Notes</button>
+        <button type="button" data-type="card" data-icon="card" aria-pressed="false">Cards</button>
+        <button type="button" data-type="gift" data-icon="gift" aria-pressed="false">Gift cards</button>
+      </div>
+
       <section id="sec-pinned" class="home-sec" hidden>
         <h2 class="sec-label">Pinned</h2>
         <div class="masonry" id="grid-pinned"></div>
@@ -236,6 +243,7 @@
 
       <footer class="home-foot"><span data-icon="shield"></span><span id="note-count">0 notes</span><span class="dot">·</span>End-to-end encrypted</footer>
     </main>
+    <button type="button" class="fab fab-sm" id="btn-fab-card" title="New card or gift card" aria-label="New card or gift card" data-icon="card"></button>
     <button type="button" class="fab" id="btn-fab" title="New note (Alt+N)" aria-label="New note" data-icon="plus"></button>
   </section>
 
@@ -311,6 +319,40 @@
       <span class="grow"></span>
       <button class="btn ghost" type="button" id="btn-close" title="Close (Esc)">Close</button><!-- phones: Back closes the note -->
     </footer>
+  </dialog>
+
+  <!-- Card / gift card dialog: view / edit -->
+  <dialog id="dlg-item" class="note-dialog item-dialog" aria-labelledby="item-heading">
+    <div class="item-head">
+      <h2 id="item-heading"></h2>
+      <button class="icon-btn" type="button" id="item-close" title="Close (Esc)" aria-label="Close" data-icon="x"></button>
+    </div>
+    <div class="nd-scroll" id="item-scroll"><div class="item-body" id="item-body"></div></div>
+    <footer class="nd-foot">
+      <div class="row grow" id="item-view-actions">
+        <button class="icon-btn" type="button" id="item-pin" title="Pin" aria-label="Pin" aria-pressed="false" data-icon="pin"></button>
+        <button class="icon-btn danger" type="button" id="item-delete" title="Delete" aria-label="Delete" data-icon="trash"></button>
+        <span class="grow"></span>
+        <button class="btn ghost" type="button" id="item-edit" data-icon="pen">Edit</button>
+        <button class="btn primary" type="button" id="item-used" data-icon="check">Mark as used</button>
+      </div>
+      <div class="row gap grow end" id="item-edit-actions" hidden>
+        <button class="btn ghost" type="button" id="item-discard">Cancel</button>
+        <button class="btn primary" type="button" id="item-save" data-icon="lock">Save</button>
+      </div>
+    </footer>
+  </dialog>
+
+  <!-- Text shared from another app: what to save it as -->
+  <dialog id="dlg-share" class="dialog" aria-labelledby="share-title">
+    <h2 id="share-title">Save shared text as</h2>
+    <pre class="share-text" id="share-text"></pre>
+    <div class="share-kinds">
+      <button class="btn ghost" type="button" data-share="note" data-icon="note">Note</button>
+      <button class="btn ghost" type="button" data-share="card" data-icon="card">Credit / debit card</button>
+      <button class="btn ghost" type="button" data-share="gift" data-icon="gift">Gift card</button>
+    </div>
+    <div class="row end"><button class="btn ghost" type="button" id="share-discard">Don't save</button></div>
   </dialog>
 
   <!-- Confirm dialog -->
@@ -440,6 +482,7 @@
     </section>
   </dialog>
 
+  <p class="share-waiting" id="share-waiting" role="status" hidden>Shared text received. Unlock to save it.</p>
   <div id="toasts" class="toasts" aria-live="polite"></div>
 </body>
 </html>

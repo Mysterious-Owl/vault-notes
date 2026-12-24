@@ -8,6 +8,8 @@ import { notesCol } from './auth.js';
 import { isEmptyNote, renderList, scheduleList } from './grid.js';
 import { fillEditor, resetEditor, updateMeta } from './editor.js';
 import { cleanTags } from './tags.js';
+import { itemDirty, itemsSynced, saveItem } from './items.js';
+import { cleanItem } from '../items.js';
 
 // ---------- sync ----------
 export function toDate(ts) {
@@ -46,6 +48,7 @@ export function noteFields(plain, ts) {
     body: typeof plain.body === 'string' ? plain.body : '',
     pinned: !!plain.pinned,
     tags: cleanTags(plain.tags),
+    item: cleanItem(plain.item), // a card or gift card; null for a plain note
     createdAt: validMs(plain.created) ? new Date(plain.created) : ts.createdAt,
     updatedAt: validMs(plain.modified) ? new Date(plain.modified) : ts.updatedAt,
   };
@@ -99,6 +102,7 @@ export async function applyChanges(changes, epoch, key, uid) {
   if (refreshCurrent) fillEditor(true);
   renderList();
   updateMeta();
+  itemsSynced();
   search?.notesChanged();
 }
 
@@ -109,6 +113,7 @@ export const payloadOf = (n) => ({
   body: n.body,
   pinned: !!n.pinned,
   ...(n.tags?.length ? { tags: n.tags } : {}), // only stored when there are any
+  ...(n.item ? { item: n.item } : {}),
   created: n.createdAt.getTime(),
   modified: n.updatedAt.getTime(),
 });
@@ -186,7 +191,8 @@ export function setStatus(state) {
 window.addEventListener('beforeunload', (e) => {
   const n = S.notes.get(S.currentId);
   const emptyDraft = n?.unsaved && isEmptyNote(n);
-  if (S.pending > 0 || (S.dirty && !emptyDraft)) {
+  if (S.pending > 0 || itemDirty() || (S.dirty && !emptyDraft)) {
+    saveItem();
     saveNow();
     e.preventDefault();
     e.returnValue = '';

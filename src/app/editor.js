@@ -10,6 +10,7 @@ import { notesCol } from './auth.js';
 import { payloadOf, queueDelete, queueWrite, saveNow, scheduleSave, setStatus } from './store.js';
 import { isEmptyNote, renderList, scheduleList } from './grid.js';
 import { renderTags, resetTags } from './tags.js';
+import { openItem } from './items.js';
 
 // ---------- note dialog ----------
 export function syncMirror() {
@@ -41,7 +42,7 @@ export function keepCaretVisible() {
 // adds a history entry (unless one is still there) and Back pops it → closeNote. Chrome may
 // deliver Back to the dialog as 'cancel' instead, which also closes it. Closing another way
 // leaves the entry for the next note (no async history.back() that could race a reopen).
-function pushNoteEntry() { if (!history.state?.vnNote) history.pushState({ vnNote: true }, ''); }
+export function pushNoteEntry() { if (!history.state?.vnNote) history.pushState({ vnNote: true }, ''); }
 
 /** Switch the open note between 'view' (rendered Markdown) and 'edit' (textarea). */
 export function setMode(mode, { render = true } = {}) {
@@ -61,6 +62,7 @@ export function openNote(id, mode = 'view') {
   const n = S.notes.get(id);
   if (!n) return;
   if (n.broken) { toast('This note cannot be decrypted with your key.', 'error'); return; }
+  if (n.item) { openItem(id, mode); return; } // cards and gift cards have their own dialog
   if (S.currentId && S.currentId !== id) closeNote();
   S.currentId = id;
   S.dirty = false;
@@ -332,13 +334,13 @@ export function editAtPoint(e) {
   sc.scrollTop = Math.max(0, lineFrac * sc.scrollHeight - sc.clientHeight / 2);
 }
 
-export function newNote(initialBody = '') {
+export function newNote(initialBody = '', title = '') {
   if (!S.key) return;
   if (S.currentId) closeNote();
   const id = doc(notesCol()).id;
   const now = new Date();
   // Not written to the server until it has content (empty notes are never saved).
-  S.notes.set(id, { id, title: '', body: initialBody, pinned: false, tags: [], createdAt: now, updatedAt: now, unsaved: true });
+  S.notes.set(id, { id, title, body: initialBody, pinned: false, tags: [], createdAt: now, updatedAt: now, unsaved: true });
   search?.clear();
   openNote(id, 'edit');
 }

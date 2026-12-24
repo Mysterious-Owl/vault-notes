@@ -133,8 +133,9 @@ const PASS2 = 'marble harbor candle rocket 77';
   const { createVault, encryptJson, noteAad } = await import(pathToFileURL(path.resolve(__dirname, '../../src/crypto.js')).href);
   const { record, key } = await createVault(PASS, 'other-uid');
   const enc = await encryptJson(key, { title: 'Old account', body: 'hello' }, noteAad('other-uid', 'old1'));
+  const gift = await encryptJson(key, { title: 'Old gift', body: '', item: { type: 'gift', code: 'GIFT-778899', amount: '₹250', usedAt: 1583298367000 } }, noteAad('other-uid', 'gift1'));
   const when = '2020-03-04T05:06:07.000Z';
-  const other = { format: 'vault-notes-encrypted-backup', version: 1, uid: 'other-uid', vault: record, notes: [{ id: 'old1', v: 1, ...enc, createdAt: when, updatedAt: when }] };
+  const other = { format: 'vault-notes-encrypted-backup', version: 1, uid: 'other-uid', vault: record, notes: [{ id: 'old1', v: 1, ...enc, createdAt: when, updatedAt: when }, { id: 'gift1', v: 1, ...gift, createdAt: when, updatedAt: when }] };
   await restore(write('restore-other.json', other));
   await p.type('#form-restore [name=pass]', PASS);
   m = await submit();
@@ -142,12 +143,15 @@ const PASS2 = 'marble harbor candle rocket 77';
   check('backup from another account restores', (await titles()).includes('Old account'), m);
   check('original date kept', await p.$$eval('.cn-foot time', (t) => t.some((x) => x.dateTime === '2020-03-04T05:06:07.000Z')));
 
+  const card = await p.$$eval('.card-note.item', (c) => c.map((x) => x.textContent).join());
+  check('gift card restored with its balance and used mark', /Old gift/.test(card) && /₹250/.test(card) && /Used/.test(card), card);
+
   // ----- everything is under the new key -----
   await p.keyboard.down('Alt'); await p.keyboard.press('KeyL'); await p.keyboard.up('Alt');
   await p.waitForFunction(() => !document.getElementById('screen-vault').hidden, { timeout: 10000 });
   await p.type('#form-unlock [name=passphrase]', PASS2); await p.keyboard.press('Enter');
-  await p.waitForFunction(() => document.querySelectorAll('.card-note').length === 4, { timeout: 20000 }).catch(() => {});
-  check('restored notes open with the new passphrase', same(await titles(), ['Bank', 'Old account', 'Recipe', 'Travel']), JSON.stringify(await titles()));
+  await p.waitForFunction(() => document.querySelectorAll('.card-note').length === 5, { timeout: 20000 }).catch(() => {});
+  check('restored notes open with the new passphrase', same(await titles(), ['Bank', 'Old account', 'Recipe', 'Travel']) && (await p.$$('.card-note.item')).length === 1, JSON.stringify(await titles()));
 
   if (errors.length) console.log('PAGE ERRORS', errors);
   console.log(`\n${pass} passed, ${fail} failed`);
