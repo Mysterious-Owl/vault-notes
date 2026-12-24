@@ -757,6 +757,12 @@ input:focus, select:focus { outline: none; border-color: var(--accent); box-shad
 .if-event .link { margin-left: 8px; }
 .if-history time { color: var(--muted); font-size: 0.82rem; }
 
+/* choices below a field ("Paid by") */
+.if-choices { border: 1px solid var(--border-strong); border-radius: var(--radius-sm); overflow: hidden; background: var(--surface-2); }
+.if-choices button { display: block; width: 100%; min-height: 42px; padding: 8px 13px; text-align: left; font-size: 0.92rem; background: none; border: 0; border-bottom: 1px solid var(--border); cursor: pointer; }
+.if-choices button:last-child { border-bottom: 0; }
+.if-choices button:hover, .if-choices button:focus-visible { background: var(--surface-3); }
+
 /* gift cards that were copied: mark as used? */
 .used-list { list-style: none; max-height: 40dvh; overflow-y: auto; margin: 12px 0; padding: 0; }
 .used-list label { display: flex; align-items: center; gap: 10px; min-height: 42px; cursor: pointer; }
@@ -821,7 +827,10 @@ input:focus, select:focus { outline: none; border-color: var(--accent); box-shad
   .type-filter button { padding: 6px 10px; }
   .type-filter .icon { display: none; } /* so all five fit */
   .if-form .seg .icon { display: none; }
-  .selbar { padding: 0 6px; gap: 4px; }
+  .selbar { padding: 0 6px; gap: 2px; }
+  .selbar .icon-btn { width: 38px; }
+  .selbar-actions { gap: 0; }
+  .sel-count { font-size: 0.92rem; overflow: hidden; text-overflow: ellipsis; }
   .card-note .cn-check { top: 7px; right: 7px; width: 17px; height: 17px; }
   .cn-check .icon { width: 10px; height: 10px; }
   .fab { right: 16px; bottom: 16px; width: 56px; height: 56px; }

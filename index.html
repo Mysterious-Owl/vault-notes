@@ -197,6 +197,7 @@
         <div class="row selbar-actions">
           <button class="icon-btn" type="button" id="sel-all" title="Select all (Ctrl+A)" aria-label="Select all" data-icon="checks"></button>
           <button class="icon-btn" type="button" id="sel-copy" title="Copy as plain text (clipboard clears in 30s)" aria-label="Copy as plain text" data-icon="copy"></button>
+          <button class="icon-btn" type="button" id="sel-share" title="Share as plain text" aria-label="Share as plain text" data-icon="share" hidden></button>
           <button class="icon-btn" type="button" id="sel-pin" title="Pin" aria-label="Pin" data-icon="pin"></button>
           <div class="menu-wrap">
             <button class="icon-btn" type="button" id="sel-export" title="Export" aria-label="Export" aria-haspopup="menu" aria-expanded="false" aria-controls="sel-export-menu" data-icon="download"></button>
@@ -362,7 +363,7 @@
   <!-- Back in the app after copying gift cards -->
   <dialog id="dlg-used" class="dialog" aria-labelledby="used-title">
     <h2 id="used-title">Mark as used?</h2>
-    <p class="muted">You copied these gift cards. Untick any that aren't used yet.</p>
+    <p class="muted">You copied or shared these gift cards. Untick any that aren't used yet.</p>
     <ul class="used-list" id="used-list"></ul>
     <label class="field">Comment for all of them
       <input type="text" id="used-comment" maxlength="120" autocomplete="off" autocapitalize="sentences" placeholder="Optional, e.g. given to a friend">

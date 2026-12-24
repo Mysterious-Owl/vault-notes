@@ -2,10 +2,11 @@
 // { type, kind, values, paste }: `values` holds each field's text by name, also of the other types, so
 // switching type keeps what was typed. `paste` is the text it was filled in from (see paste-box.js).
 
-import { BANK_NAMES, NETWORKS, SOURCE_NAMES, cardNetwork, cleanItem, digits, formatNumber, generatePassword, itemHasData, luhnOk, network, networkTypes, wrongType } from '../items.js';
+import { BANK_NAMES, NETWORKS, SOURCE_NAMES, cardName, cardNetwork, cleanItem, digits, formatNumber, generatePassword, itemHasData, luhnOk, network, networkTypes, wrongType } from '../items.js';
 import { h, strength } from '../util.js';
 import { icon } from '../icons.js';
 import { pasteBox } from './paste-box.js';
+import { S } from './state.js';
 
 const TEXT = { type: 'text', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false' };
 const WORDS = { ...TEXT, autocapitalize: 'words', maxlength: '200' };
@@ -15,7 +16,8 @@ const DAYS = ['', ...Array.from({ length: 31 }, (_, i) => String(i + 1))].map((d
 
 /**
  * Per type: [field name, label, input attributes, 'half' = half width].
- * `options` in the attributes makes it a dropdown, `suggest` offers values while typing.
+ * `options` in the attributes makes it a dropdown, `suggest` offers values while typing, `search` = a
+ * function giving values to pick from by typing any part of them.
  */
 const FIELDS = {
   card: [ // same order as the opened card
@@ -38,7 +40,9 @@ const FIELDS = {
     ['pin', 'PIN', { ...TEXT, maxlength: '20', placeholder: 'Optional' }],
     ['amount', 'Balance', { ...TEXT, maxlength: '30', placeholder: 'e.g. ₹500' }, 'half'],
     ['giftExpiry', 'Valid until', { type: 'date', autocomplete: 'off' }, 'half'],
-    ['source', 'Source', { ...WORDS, maxlength: '60', placeholder: 'e.g. CRED', suggest: SOURCE_NAMES }],
+    ['source', 'Source', { ...WORDS, maxlength: '60', placeholder: 'e.g. CRED', suggest: SOURCE_NAMES }, 'half'],
+    ['cost', 'Cost price', { ...TEXT, maxlength: '30', placeholder: 'e.g. ₹450' }, 'half'],
+    ['paidBy', 'Paid by', { ...WORDS, maxlength: '80', placeholder: 'Type to search your cards', search: savedCards }],
   ],
   login: [
     ['title', 'Site or app', { ...WORDS, placeholder: 'e.g. GitHub' }],
@@ -47,6 +51,11 @@ const FIELDS = {
     ['url', 'Website', { ...TEXT, inputmode: 'url', maxlength: '500', placeholder: 'Optional, e.g. github.com' }],
   ],
 };
+/** Your bank cards by name, for "Paid by". */
+function savedCards() {
+  return [...S.notes.values()].filter((n) => !n.broken && n.item?.type === 'card').map(cardName).sort((a, b) => a.localeCompare(b));
+}
+
 const TYPES = [['card', 'Card', 'card'], ['gift', 'Gift card', 'gift'], ['login', 'Password', 'key']];
 const KINDS = [['credit', 'Credit'], ['debit', 'Debit']];
 const CREDIT_ONLY = new Set(['billDay', 'dueDay']); // debit cards have no bill
@@ -99,7 +108,7 @@ function notesBox(values) {
 
 const FORMATTERS = { number: formatNumber, expiry: formatExpiry };
 
-function field(values, [name, label, { options, suggest, ...attrs }, size], onSubmit) {
+function field(values, [name, label, { options, suggest, search, ...attrs }, size], onSubmit) {
   if (options) return h('label', { class: `field${size ? ` ${size}` : ''}` }, label, dropdown(values, name, options));
   const list = suggest ? `if-list-${name}` : null;
   const input = h('input', { ...attrs, list, dataset: { f: name } });
@@ -112,9 +121,29 @@ function field(values, [name, label, { options, suggest, ...attrs }, size], onSu
   });
   input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); onSubmit(); } });
   if (name === 'password') return withGenerator(values, label, input);
+  if (search) return withSearch(values, name, label, input, search());
   return h('label', { class: `field${size ? ` ${size}` : ''}` }, label, input,
     name === 'number' ? typoWarning(input) : null,
     list ? h('datalist', { id: list }, ...suggest.map((x) => h('option', { value: x }))) : null);
+}
+
+/** A text field with a list below it: the choices that contain every typed word. Other text is fine too. */
+function withSearch(values, name, label, input, choices) {
+  const list = h('div', { class: 'if-choices', role: 'group', 'aria-label': `${label}: suggestions`, hidden: true });
+  const draw = () => {
+    const words = input.value.toLowerCase().split(/\s+/).filter(Boolean);
+    const hits = choices.filter((c) => c !== input.value && words.every((w) => c.toLowerCase().includes(w))).slice(0, 6);
+    list.replaceChildren(...hits.map((c) => h('button', {
+      type: 'button', onclick: () => { input.value = values[name] = c; list.hidden = true; },
+    }, c)));
+    list.hidden = !hits.length;
+  };
+  input.addEventListener('input', draw);
+  input.addEventListener('focus', draw);
+  list.addEventListener('pointerdown', (e) => e.preventDefault()); // keep the focus, so the list stays for the click
+  const box = h('div', { class: 'field' }, h('label', { class: 'field' }, label, input), list);
+  box.addEventListener('focusout', (e) => { if (!box.contains(e.relatedTarget)) list.hidden = true; });
+  return box;
 }
 
 function dropdown(values, name, options) {

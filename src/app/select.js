@@ -7,8 +7,8 @@ import { renderList, sortedNotes } from './grid.js';
 import { payloadOf, queueWrite } from './store.js';
 import { removeNotes } from './editor.js';
 import { doExport, noteToMd } from './export.js';
-import { giftText } from '../items.js';
-import { handedOut } from './used.js';
+import { cardText, giftText } from '../items.js';
+import { askUsed, handedOut } from './used.js';
 
 /** Notes that can't be decrypted (or were never saved) are not selectable. */
 const selectable = (id) => {
@@ -121,19 +121,47 @@ function deleteSelected() {
   removeNotes(ids); // Undo toast restores them
 }
 
-/**
- * Copy the selected notes (in display order) as one plain-text block; the clipboard clears after 30 s.
- * Gift cards are copied to be used or passed on: without source, history, tags and notes.
- */
-async function copySelected() {
+/** Bank cards and gift cards are copied to be used: only what is needed for that. */
+const SHORT = {
+  card: { text: cardText, between: '\n', word: 'card' },
+  gift: { text: giftText, between: '\n\n', word: 'gift card' },
+};
+
+/** The selected notes (in display order) as one plain-text block; ends the selection. */
+function takeSelected() {
   const notes = sortedNotes().filter((n) => S.selected.has(n.id));
-  if (!notes.length) return;
   clearSelection();
-  const isGift = (n) => n.item?.type === 'gift';
-  const allGifts = notes.every(isGift);
-  const text = notes.map((n) => (isGift(n) ? giftText(n) + (allGifts ? '' : '\n') : noteToMd(n))).join(allGifts ? '\n\n' : '\n---\n\n');
-  const ok = await copySensitive(text, `Copied ${notes.length} ${allGifts ? 'gift card' : 'note'}${notes.length === 1 ? '' : 's'}`);
-  const gifts = notes.filter((n) => isGift(n) && !n.item.usedAt);
+  const same = SHORT[notes[0]?.item?.type];
+  const only = same && notes.every((n) => n.item?.type === notes[0].item.type) ? same : null;
+  const text = only ? notes.map(only.text).join(only.between)
+    : notes.map((n) => (SHORT[n.item?.type] ? `${SHORT[n.item.type].text(n)}\n` : noteToMd(n))).join('\n---\n\n');
+  return {
+    text,
+    what: `${notes.length} ${only?.word || 'note'}${notes.length === 1 ? '' : 's'}`,
+    gifts: notes.filter((n) => n.item?.type === 'gift' && !n.item.usedAt),
+  };
+}
+
+/** Hand the text to another app with the system's share menu. */
+async function shareSelected() {
+  const { text, gifts } = takeSelected();
+  if (!text) return;
+  try {
+    await navigator.share({ text });
+  } catch (err) {
+    if (err.name !== 'AbortError') toast('Could not share. Use Copy instead.', 'error'); // AbortError: the menu was closed
+    return;
+  }
+  if (!gifts.length) return;
+  handedOut(gifts, true);
+  setTimeout(() => { if (document.hasFocus()) askUsed(); }, 1000); // back already; otherwise asked on return
+}
+
+/** Copy the selected notes; the clipboard clears after 30 s. */
+async function copySelected() {
+  const { text, what, gifts } = takeSelected();
+  if (!text) return;
+  const ok = await copySensitive(text, `Copied ${what}`);
   if (ok && gifts.length) handedOut(gifts);
 }
 
@@ -148,6 +176,8 @@ export function wireSelection() {
   $('#sel-clear').addEventListener('click', clearSelection);
   $('#sel-all').addEventListener('click', selectAll);
   $('#sel-copy').addEventListener('click', copySelected);
+  $('#sel-share').hidden = !navigator.share;
+  $('#sel-share').addEventListener('click', shareSelected);
   $('#sel-pin').addEventListener('click', pinSelected);
   $('#sel-delete').addEventListener('click', deleteSelected);
   $('#sel-export').addEventListener('click', (e) => {

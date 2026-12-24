@@ -31,7 +31,8 @@ const VIEWS = {
       ['Code', it.code, { shown: maskTail(it.code) }],
       ['PIN', it.pin, { shown: '••••' }],
       [['Balance', it.amount, { copy: null }], ['Valid until', expiryText(it), { state, copy: null }]],
-      ['Source', it.source, { copy: null }],
+      [['Source', it.source, { copy: null }], ['Cost price', it.cost, { copy: null }]],
+      ['Paid by', it.paidBy, { copy: null }],
     ],
   },
   login: {

@@ -1,4 +1,4 @@
-// Vault Notes — After copying gift cards to pass them on: when you come back to the app, ask once
+// Vault Notes — After copying or sharing gift cards to pass them on: when you come back to the app, ask once
 // whether they are used, and mark them all together with one comment.
 
 import { markUsed, setUsedWhere } from '../items.js';
@@ -10,9 +10,12 @@ import { payloadOf, queueWrite } from './store.js';
 const dlg = () => $('#dlg-used');
 const openGift = (id) => { const n = S.notes.get(id); return n?.item?.type === 'gift' && !n.item.usedAt ? n : null; };
 
-/** Gift cards were copied: ask about them on the next return to the app. Only their ids are kept, in memory. */
-export function handedOut(notes) {
-  S.handed = { ids: notes.map((n) => n.id), left: false };
+/**
+ * Gift cards were copied or shared: ask about them on the next return to the app (`left` = it was left
+ * already). Only their ids are kept, in memory.
+ */
+export function handedOut(notes, left = false) {
+  S.handed = { ids: notes.map((n) => n.id), left };
 }
 
 /** Ask, if copied gift cards are waiting for it and the app was left since. Also called after unlocking. */

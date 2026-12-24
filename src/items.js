@@ -3,7 +3,7 @@
 //   card: { type:'card', kind:'credit'|'debit', bank, network ('' = from the number), networkType, number,
 //           name, expiry:'MM/YY', cvv, pin, billDay, dueDay: '1'…'31' (day of the month, credit cards only) }
 //   login: { type:'login', username, password, url }
-//   gift: { type:'gift', code, pin, amount, expiry:'YYYY-MM-DD', source, usedAt: epoch ms | 0,
+//   gift: { type:'gift', code, pin, amount, expiry:'YYYY-MM-DD', source, cost, paidBy, usedAt: epoch ms | 0,
 //           log: [{ at: epoch ms, type:'used'|'unused', where? }] }
 // Recognising them in free text is in parse.js.
 
@@ -32,14 +32,14 @@ const TYPES = {
       ['Bill date', ordinal(it.billDay)], ['Due date', ordinal(it.dueDay)]],
   },
   gift: {
-    fields: { code: 80, pin: 20, amount: 30, expiry: 10, source: 60 },
+    fields: { code: 80, pin: 20, amount: 30, expiry: 10, source: 60, cost: 30, paidBy: 80 },
     clean: (out, raw) => {
       out.usedAt = Number.isFinite(raw.usedAt) && raw.usedAt > 0 ? raw.usedAt : 0;
       out.log = cleanLog(raw.log);
     },
     label: () => 'Gift card',
-    search: (it) => [it.amount, it.source, it.usedAt ? 'used' : '', usedWhere(it)],
-    rows: (it) => [['Code', it.code], ['PIN', it.pin], ['Balance', it.amount], ['Expires', it.expiry], ['Source', it.source],
+    search: (it) => [it.amount, it.source, it.paidBy, it.usedAt ? 'used' : '', usedWhere(it)],
+    rows: (it) => [['Code', it.code], ['PIN', it.pin], ['Balance', it.amount], ['Expires', it.expiry], ['Source', it.source], ['Cost price', it.cost], ['Paid by', it.paidBy],
       ['Used', it.usedAt ? isoDay(new Date(it.usedAt)) : ''], ['Used for', usedWhere(it)]],
   },
   login: {
@@ -65,6 +65,14 @@ export const itemHasData = (item) => Object.keys(TYPES[item.type].fields).some((
 export const itemLabel = (item) => TYPES[item.type].label(item);
 export const itemSearchText = (item) => [itemLabel(item), ...TYPES[item.type].search(item)].filter(Boolean).join('\n');
 export const itemRows = (item) => [['Type', itemLabel(item)], ...TYPES[item.type].rows(item)].filter(([, v]) => v);
+/** A bank card as one line of text: "HDFC Bank 4111111111111111 12/39 737". */
+export const cardText = ({ title, item }) => [item.bank || title.trim(), item.number, item.expiry, item.cvv].filter(Boolean).join(' ');
+/** A bank card's name with its last 4 digits: "HDFC Bank Regalia •••• 1111". */
+export function cardName({ title, item }) {
+  const name = title.trim();
+  const bank = name.toLowerCase().includes(item.bank.toLowerCase()) ? '' : item.bank;
+  return [bank, name || (bank ? '' : itemLabel(item)), item.number && `•••• ${item.number.slice(-4)}`].filter(Boolean).join(' ');
+}
 /** A gift card as text to pass on: only what is needed to use it. */
 export const giftText = ({ title, item }) => [['Brand', title.trim()], ['Code', item.code], ['PIN', item.pin], ['Balance', item.amount], ['Expiry', expiryText(item)]]
   .filter(([, v]) => v).map(([k, v]) => `${k}: ${v}`).join('\n');

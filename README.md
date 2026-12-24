@@ -69,7 +69,7 @@ The home page shows all notes as cards (Pinned first, then Others). Grid / list 
 | Edit a note | **Double-click** a card (or <kbd>Shift</kbd>+<kbd>Enter</kbd>), double-click inside a viewed note, or **Edit** / <kbd>Alt</kbd>+<kbd>P</kbd> |
 | Close a note | <kbd>Esc</kbd>, **Close**, or click outside; on a phone, the system **Back** gesture. A note you emptied is deleted (with **Undo**) |
 | Delete | Trash icon in the note. Instant, with **Undo** |
-| Select several notes | The **✓** on a card (shown on hover), <kbd>Ctrl</kbd>+click, <kbd>Shift</kbd>+click for a range, **long-press** on a phone, <kbd>X</kbd> on a focused card, or <kbd>Ctrl</kbd>+<kbd>A</kbd> on the home page for all shown notes. While selecting, a click/tap toggles. The bar on top can **copy** them as one plain-text block (clipboard clears after 30 s; gift cards copy only brand, code, PIN, balance and expiry), **pin / unpin**, **export** (encrypted backup, .md, .json) or **delete** (with **Undo**) them. <kbd>Esc</kbd> clears the selection. A search narrows the selection to the matches |
+| Select several notes | The **✓** on a card (shown on hover), <kbd>Ctrl</kbd>+click, <kbd>Shift</kbd>+click for a range, **long-press** on a phone, <kbd>X</kbd> on a focused card, or <kbd>Ctrl</kbd>+<kbd>A</kbd> on the home page for all shown notes. While selecting, a click/tap toggles. The bar on top can **copy** them as one plain-text block (clipboard clears after 30 s) or **share** them as text to another app. Bank cards give one line each: bank, number, expiry, CVV; gift cards only brand, code, PIN, balance and expiry. Text you share stays in the other app, **pin / unpin**, **export** (encrypted backup, .md, .json) or **delete** (with **Undo**) them. <kbd>Esc</kbd> clears the selection. A search narrows the selection to the matches |
 | Select text | <kbd>Ctrl</kbd>+<kbd>A</kbd> in an open note selects only the note's text |
 | Lock | Click the **logo**, press <kbd>Esc</kbd> on the home page, or <kbd>Alt</kbd>+<kbd>L</kbd> |
 | Hide a sensitive value | `||4111 1111 1111 1111||` or select text → **Secret** (<kbd>Alt</kbd>+<kbd>H</kbd>) |
@@ -98,10 +98,11 @@ The buttons at the top of the home page show everything or only one kind.
   the number unless you pick one. A mistyped number is pointed out.
 - **Card viewer**: an opened card looks like the real one. Tap it, or **Show card details**, to see the number and
   CVV on it together.
-- **Gift cards**: store, code, PIN, balance, valid-until date, source (where you got it) and notes. **Mark as used**
+- **Gift cards**: store, code, PIN, balance, valid-until date, source (where you got it),
+  cost price, paid by (type to pick one of your saved cards) and notes. **Mark as used**
   greys the card out, moves it to the end (tap again to undo) and asks where you used it (optional). The **History**
   shows when the card was added, used (and where) and marked as not used. After copying gift cards (select them, then
-  the copy button) the app asks when you come back whether to mark them all as used, with one comment for all. "Expires soon" appears 30 days ahead.
+  the copy or share button) the app asks when you come back whether to mark them all as used, with one comment for all. "Expires soon" appears 30 days ahead.
 - **Passwords**: site, username, password, website and notes, with a strength rating and a generator
   for strong random passwords. There is no autofill: copy the username and password from here. Check
   the site's address yourself first, since the app can't warn you about a look-alike site.

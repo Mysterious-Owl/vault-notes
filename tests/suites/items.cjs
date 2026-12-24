@@ -14,6 +14,8 @@ const PASS = 'violet tractor ocean pencil 42';
   await m.evaluateOnNewDocument(() => {
     // record what is copied (reading the real clipboard is blocked by the app's own headers)
     window.__copied = [];
+    window.__shared = [];
+    navigator.share = async ({ text }) => { if (window.__noShare) throw new DOMException('closed', 'AbortError'); window.__shared.push(text); };
     navigator.clipboard.writeText = async (t) => { if (window.__noFocus) throw new DOMException('not focused', 'NotAllowedError'); window.__copied.push(t); };
   });
   await m.goto(BASE + '/', { waitUntil: 'networkidle0' });
@@ -192,14 +194,50 @@ const PASS = 'violet tractor ocean pencil 42';
   await m.tap('#used-no'); await sleep(200);
   await filter('gift');
 
+  // ----- share, cost price, paid by -----
+  const shareAll = async () => {
+    await m.evaluate(() => { for (const c of document.querySelectorAll('.card-note')) c.dispatchEvent(new MouseEvent('click', { bubbles: true, ctrlKey: true })); }); await sleep(150);
+    await m.tap('#sel-share'); await sleep(100);
+  };
+  const shared = () => m.evaluate(() => window.__shared.at(-1));
+  await openCard('Amazon'); await m.tap('#item-edit'); await sleep(200);
+  await m.type(f('cost'), '₹940'); await m.type(f('paidBy'), '1111 hdfc');
+  const choices = () => m.$$eval('.if-choices:not([hidden]) button', (e) => e.map((x) => x.textContent).join());
+  check('paid by: finds a saved card by any part', /^[^,]*HDFC Regalia •••• 1111$/.test(await choices()), await choices());
+  await m.$eval('.if-choices', (e) => e.scrollIntoView({ block: 'center' })); await m.screenshot({ path: out('items-paidby.png') });
+  await m.tap('.if-choices button'); await sleep(100);
+  check('paid by: tapping fills it in', /HDFC Regalia •••• 1111$/.test(await val('paidBy')) && (await choices()) === '');
+  await m.tap('#item-save'); await sleep(300);
+  check('cost price and paid by are shown', /Cost price₹940/.test(await text('.if-rows')) && /Paid by[^]*HDFC Regalia •••• 1111/.test(await text('.if-rows')));
+  await m.goBack(); await sleep(400);
+  await m.evaluate(() => { window.__noShare = true; }); await shareAll();
+  await awayAndBack();
+  check('closing the share menu shares nothing and asks nothing', (await shared()) === undefined && (await asked()) === '');
+  await m.evaluate(() => { window.__noShare = false; });
+  await shareAll(); await awayAndBack();
+  check('shared gift cards: same text as copy, no cost or source', /^Brand: Amazon\n/.test(await shared()) && !/940|Paid|HDFC/.test(await shared()), JSON.stringify(await shared()));
+  check('asked about shared gift cards too', (await asked()) === 'Amazon', await asked());
+  await m.tap('#used-no'); await sleep(100);
+  await filter('card');
+  await copyAll();
+  const line = await m.evaluate(() => window.__copied.at(-1));
+  check('a bank card is one line: bank, number, expiry, CVV', line === 'Zenith Bank 4111111111111111 12/39 737', JSON.stringify(line));
+  await shareAll();
+  check('sharing it gives the same line', (await shared()) === line);
+  await m.evaluate(() => document.querySelector('.card-note').dispatchEvent(new MouseEvent('click', { bubbles: true, ctrlKey: true }))); await sleep(150);
+  check('selection bar fits on a phone', await m.$eval('#selbar', (e) => e.scrollWidth <= e.clientWidth && document.getElementById('sel-count').scrollWidth <= document.getElementById('sel-count').clientWidth));
+  await m.screenshot({ path: out('items-selbar.png') });
+  await m.tap('#sel-clear'); await sleep(100);
+  await filter('gift');
+
   // ----- filter + search -----
   await filter('note');
   check('Notes shows only notes', JSON.stringify(await cards()) === '["plain note"]', JSON.stringify(await cards()));
   await filter('card');
   check('Cards shows only bank cards', JSON.stringify(await cards()) === '["HDFC Regalia"]');
   const search = async (q) => { await m.focus('#search'); await m.$eval('#search', (e) => { e.value = ''; }); await m.keyboard.type(q); await sleep(700); return cards(); };
-  check('search covers every type, by last 4 digits', JSON.stringify(await search('1111')) === '["HDFC Regalia"]');
-  check('search finds the bank', JSON.stringify(await search('zenith')) === '["HDFC Regalia"]');
+  check('search covers every type, by last 4 digits', (await search('1111')).sort().join() === 'Amazon,HDFC Regalia');
+  check('search finds the bank, and gift cards paid with it', (await search('zenith')).sort().join() === 'Amazon,HDFC Regalia');
   check('search finds used gift cards', JSON.stringify(await search('used')) === '["Myntra"]', JSON.stringify(await cards()));
   check('search never matches the CVV or a code', (await search('737')).length === 0 && (await search('999888')).length === 0);
   await m.evaluate(() => { const s = document.getElementById('search'); s.value = ''; s.dispatchEvent(new Event('input')); s.blur(); }); await sleep(400);
