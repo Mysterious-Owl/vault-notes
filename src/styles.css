@@ -663,7 +663,7 @@ input:focus, select:focus { outline: none; border-color: var(--accent); box-shad
 .pl-badge.soon { background: #ffb547; color: #2b1a00; }
 .pl-main { margin-top: auto; font: 600 1.1rem/1.4 var(--mono); overflow-wrap: anywhere; }
 .pl-foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 10px; font-size: 0.76rem; opacity: .9; }
-.pl-foot span::first-letter { text-transform: uppercase; }
+.plastic:not(.login) .pl-foot span::first-letter { text-transform: uppercase; }
 
 /* on the home page the plastic is the card */
 .card-note.item { padding: 0; }
@@ -700,6 +700,15 @@ input:focus, select:focus { outline: none; border-color: var(--accent); box-shad
 }
 .if-form textarea:focus { outline: none; border-color: var(--accent); box-shadow: var(--ring); }
 .if-warn { font-weight: 500; }
+.if-value a { color: var(--accent); }
+.if-form input.mono { font-family: var(--mono); }
+.if-pwline { display: flex; align-items: center; justify-content: space-between; min-height: 24px; }
+.if-rate { font-size: 0.8rem; color: var(--muted); }
+.if-rate[data-score="1"] { color: var(--danger); }
+.if-rate[data-score="2"] { color: var(--warn); }
+.if-rate[data-score="3"], .if-rate[data-score="4"] { color: var(--ok); }
+.if-generate { margin-left: auto; padding: 4px 0; }
+.plastic.login .pl-main { font: 600 0.95rem/1.4 var(--font); }
 
 /* text shared from another app */
 .share-text {
@@ -751,6 +760,12 @@ input:focus, select:focus { outline: none; border-color: var(--accent); box-shad
   .topbar.search-open .topbar-main > .brand { margin-right: -8px; padding: 0; }  /* cancel the row gap */
   .topbar.search-open .top-actions { margin-left: -8px; }
   .home { padding: 18px 12px 96px; }
+  /* messages sit left of the floating buttons, never on top of them */
+  .toasts { left: 12px; transform: none; align-items: flex-start; max-width: calc(100vw - 96px); }
+  .type-filter { gap: 6px; }
+  .type-filter button { padding: 6px 10px; }
+  .type-filter .icon { display: none; } /* so all five fit */
+  .if-form > .seg .icon { display: none; }
   .selbar { padding: 0 6px; gap: 4px; }
   .card-note .cn-check { top: 7px; right: 7px; width: 17px; height: 17px; }
   .cn-check .icon { width: 10px; height: 10px; }

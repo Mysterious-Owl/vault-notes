@@ -1,29 +1,31 @@
-// Cards and gift cards: the pure logic (no DOM). An item is a note with an extra `item` object in
-// its encrypted payload; the note's title is the bank / store and its body holds free-form notes.
+// Cards, gift cards and passwords: the pure logic (no DOM). An item is a note with an extra `item` object in
+// its encrypted payload; the note's title is the bank / store / site and its body holds free-form notes.
 //   card: { type:'card', kind:'credit'|'debit', number, name, expiry:'MM/YY', cvv, pin }
+//   login: { type:'login', username, password, url }
 //   gift: { type:'gift', code, pin, amount, expiry:'YYYY-MM-DD', usedAt: epoch ms | 0 }
 
 const FIELDS = {
   card: { number: 23, name: 60, expiry: 5, cvv: 4, pin: 12 },
   gift: { code: 80, pin: 20, amount: 30, expiry: 10 },
+  login: { username: 200, password: 500, url: 500 },
 };
 
 /** Stored / entered data → a clean item with exactly the known fields, or null if it isn't one. */
 export function cleanItem(raw) {
   if (!raw || !Object.hasOwn(FIELDS, raw.type)) return null;
   const out = { type: raw.type };
-  for (const [k, max] of Object.entries(FIELDS[raw.type])) out[k] = typeof raw[k] === 'string' ? raw[k].trim().slice(0, max) : '';
+  for (const [k, max] of Object.entries(FIELDS[raw.type])) out[k] = typeof raw[k] === 'string' ? (k === 'password' ? raw[k] : raw[k].trim()).slice(0, max) : '';
   if (raw.type === 'card') {
     out.kind = raw.kind === 'debit' ? 'debit' : 'credit';
     out.number = digits(out.number).slice(0, 19);
-  } else {
+  } else if (raw.type === 'gift') {
     out.usedAt = Number.isFinite(raw.usedAt) && raw.usedAt > 0 ? raw.usedAt : 0;
   }
   return out;
 }
 
 export const itemHasData = (item) => Object.keys(FIELDS[item.type]).some((k) => item[k]);
-export const itemLabel = (item) => (item.type === 'gift' ? 'Gift card' : item.kind === 'debit' ? 'Debit card' : 'Credit card');
+export const itemLabel = (item) => (item.type === 'gift' ? 'Gift card' : item.type === 'login' ? 'Password' : item.kind === 'debit' ? 'Debit card' : 'Credit card');
 export const digits = (s) => String(s).replace(/\D/g, '');
 
 // ---------- card numbers ----------
@@ -70,6 +72,7 @@ export function luhnOk(number) {
 /** End of the item's last valid day, or null. */
 export function expiryDate(item) {
   let m;
+  if (!item.expiry) return null;
   if (item.type === 'card') {
     if (!(m = item.expiry.match(/^(0[1-9]|1[0-2])\/(\d\d)$/))) return null;
     return new Date(2000 + +m[2], +m[1], 0, 23, 59, 59);
@@ -92,22 +95,46 @@ export function expiryText(item) {
   return d ? d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : '';
 }
 
+// ---------- passwords ----------
+/** What was typed as the website → a full address ("github.com" → "https://github.com"), or ''. */
+export const fullUrl = (url) => (!url ? '' : /^https?:\/\//i.test(url) ? url : `https://${url}`);
+
+export function hostOf(url) {
+  try { return new URL(fullUrl(url)).hostname.replace(/^www\./, ''); } catch { return url || ''; }
+}
+
+const SETS = ['abcdefghijkmnopqrstuvwxyz', 'ABCDEFGHJKLMNPQRSTUVWXYZ', '23456789', '!@#$%&*+-=?']; // no look-alikes (l I 1 O 0)
+
+/** A random password with every kind of character (20 characters ≈ 120 bits). */
+export function generatePassword(length = 20) {
+  const pick = (n) => { // unbiased random integer below n
+    const limit = 256 - (256 % n);
+    for (;;) { const [x] = crypto.getRandomValues(new Uint8Array(1)); if (x < limit) return x % n; }
+  };
+  const all = SETS.join('');
+  for (;;) {
+    const pw = Array.from({ length }, () => all[pick(all.length)]).join('');
+    if (SETS.every((set) => [...set].some((c) => pw.includes(c)))) return pw;
+  }
+}
+
 // ---------- text forms ----------
-/** What search can find besides title, notes and tags. Never the full number, code, CVV or PIN. */
+/** What search can find besides title, notes and tags. Never the full number, code, CVV, PIN or password. */
 export function itemSearchText(item) {
-  const tail = item.type === 'card' ? [network(item.number), item.number.slice(-4), item.name] : [item.amount, item.usedAt ? 'used' : ''];
+  const tail = item.type === 'login' ? [item.username, hostOf(item.url)] : item.type === 'card' ? [network(item.number), item.number.slice(-4), item.name] : [item.amount, item.usedAt ? 'used' : ''];
   return [itemLabel(item), ...tail].filter(Boolean).join('\n');
 }
 
 /** Every filled field as [label, value], for plain-text export. */
 export function itemRows(item) {
-  const rows = item.type === 'card'
+  const rows = item.type === 'login'
+    ? [['Username', item.username], ['Password', item.password], ['Website', item.url]] : item.type === 'card'
     ? [['Number', formatNumber(item.number)], ['Name', item.name], ['Expires', item.expiry], ['CVV', item.cvv], ['PIN', item.pin]]
     : [['Code', item.code], ['PIN', item.pin], ['Balance', item.amount], ['Expires', item.expiry], ['Used', item.usedAt ? new Date(item.usedAt).toISOString().slice(0, 10) : '']];
   return [['Type', itemLabel(item)], ...rows].filter(([, v]) => v);
 }
 
-// ---------- shared text → suggested item ----------
+// ---------- free text (shared, or a note) → suggested item ----------
 const BANKS = /\b(HDFC|ICICI|SBI|Axis|Kotak|IndusInd|Yes Bank|IDFC(?: First)?|RBL|Federal|AU Bank|BOB|PNB|Canara|HSBC|Citi(?:bank)?|Standard Chartered|American Express|Amex|Chase|Capital One|Barclays|Revolut|Wise|OneCard)\b/i;
 const STORES = /\b(Amazon(?: Pay)?|Flipkart|Myntra|Ajio|Nykaa|Swiggy|Zomato|BigBasket|Blinkit|Uber|Ola|MakeMyTrip|BookMyShow|Croma|Decathlon|IKEA|Lifestyle|Shoppers Stop|Westside|Pantaloons|Tanishq|Starbucks|Domino'?s|Google Play|Apple|Netflix|Spotify|Steam|PlayStation|Xbox|Walmart|Target|eBay|Best Buy|Nike|Adidas|H&M|Zara|Sephora|Airbnb)\b/i;
 const GIFT = /gift\s*-?\s*(card|voucher)|e-?\s?gift|voucher|coupon|redeem/i;
@@ -148,12 +175,21 @@ function findCode(text) {
  * `body` is the text with the secret values taken out (they are in the fields).
  */
 export function parseShared(text) {
-  const src = String(text);
+  const full = String(text);
+  const src = full.replace(/\|\||\*\*|`/g, ' '); // look through the app's own ||secret||, **bold** and `code`
   const cards = [...src.matchAll(/(?<!\d)(?:\d[ -]?){12,18}\d(?!\d)/g)].map((m) => m[0]).filter((x) => luhnOk(x) && network(x));
   const pin = src.match(/\bpin\b\s*(?:is\b|no\.?|number)?\s*[:#=-]?\s*(\d{3,8})\b/i)?.[1] || '';
   // whole values only, and never inside a link (a redeem link must keep working)
-  const hide = (values) => src.split(/(https?:\/\/\S+)/).map((part, i) => (i % 2 ? part
-    : values.filter(Boolean).reduce((s, v) => s.replace(new RegExp(`(?<![\\w-])${v}(?![\\w-])`, 'g'), '••••'), part))).join('');
+  const hide = (values) => full.split(/(https?:\/\/\S+)/).map((part, i) => (i % 2 ? part
+    : values.filter(Boolean).reduce((s, raw) => { const v = raw.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); return s.replace(new RegExp(`(?<![\\w-])(?:\\|\\|\\s*${v}\\s*\\|\\||${v})(?![\\w-])`, 'g'), '••••'); }, part))).join('');
+
+  // Passwords can hold any character, so they are read from the original text (||…|| and `…` unwrapped).
+  const after = (label) => {
+    const m = full.match(new RegExp(`\\b(?:${label})\\s*[:=]\\**[^\\S\\n]*(?:\\|\\|([^|\\n]+?)\\|\\||\`([^\`\\n]+)\`|(\\S+))`, 'i'));
+    return m ? m[1] ?? m[2] ?? m[3] : '';
+  };
+  const password = after('password|passwd|pwd|pass');
+  const url = src.match(/https?:\/\/[^\s<>()]+/)?.[0] || '';
 
   const amount = src.match(/(?:₹|\brs\.?|\binr\b|\busd\b|\$|€|£)\s*\d[\d,]*(?:\.\d{1,2})?/i)?.[0] || '';
   const code = findCode(src);
@@ -162,7 +198,12 @@ export function parseShared(text) {
   const giftBody = hide([code, pin]);
   const cardBody = hide([cards[0], cvv, pin]);
   return {
-    suggest: GIFT.test(src) ? 'gift' : cards.length ? 'card' : 'note',
+    suggest: GIFT.test(src) ? 'gift' : password ? 'login' : cards.length ? 'card' : 'note',
+    login: {
+      title: hostOf(url),
+      body: hide([password]),
+      item: cleanItem({ type: 'login', username: after('user\\s?name|user\\s?id|user|login(?:\\s?id)?|e-?mail'), password, url }),
+    },
     gift: {
       title: src.match(STORES)?.[0] || '',
       body: giftBody,
@@ -178,4 +219,17 @@ export function parseShared(text) {
       }),
     },
   };
+}
+
+/**
+ * An existing note → prefill for the card form: { suggest, card, gift, login }, each { title, body, item }.
+ * The note's own title is kept (with any secret in it taken out, as titles show on the home page).
+ */
+export function parseNote({ title, body }) {
+  const p = parseShared(`${title}\n${body}`);
+  const split = (x) => {
+    const at = x.body.indexOf('\n');
+    return { ...x, title: x.body.slice(0, at).trim() || x.title, body: x.body.slice(at + 1) };
+  };
+  return { suggest: p.suggest === 'note' ? 'card' : p.suggest, card: split(p.card), gift: split(p.gift), login: split(p.login) };
 }

@@ -84,26 +84,33 @@ The home page shows all notes as cards (Pinned first, then Others). Grid / list 
 | Restore | Settings → **Export & backup** → choose an encrypted backup → **Restore missing notes**. See *Backups* below |
 | Change passphrase | Settings (needs your account password and the current passphrase) |
 
-### Cards and gift cards
+### Cards, gift cards and passwords
 
-Add one with the **card button** above **+** (or **+** while *Cards* or *Gift cards* is showing).
-The buttons at the top of the home page show everything, only notes, only cards or only gift cards.
+Add one with the **card button** above **+** (or **+** while *Cards*, *Gift cards* or *Passwords* is showing).
+The buttons at the top of the home page show everything or only one kind.
 
 - **Credit / debit cards**: bank, number, expiry, CVV, name, PIN and notes; fill in only what you want.
   A mistyped number is pointed out.
 - **Gift cards**: store, code, PIN, balance, valid-until date and notes. **Mark as used** greys the card
   out and moves it to the end (tap again to undo). "Expires soon" appears 30 days ahead.
-- Tap a card to open it. Number, code, CVV and PIN stay hidden until you tap the eye; the copy button
+- **Passwords**: site, username, password, website and notes, with a strength rating and a generator
+  for strong random passwords. There is no autofill: copy the username and password from here. Check
+  the site's address yourself first, since the app can't warn you about a look-alike site.
+- Tap a card to open it. Number, code, CVV, PIN and password stay hidden until you tap the eye; the copy button
   works without showing them, and the clipboard clears after 30 s. Browsers only allow that while the
   app is in front, so if you've switched apps it clears when you come back.
+- **Convert an existing note**: open it and tap the card icon in its footer. The form is filled in with
+  what was recognised (switch between card, gift card and password at the top); check it and tap **Save**. Tags,
+  pin and creation date are kept, and **Undo** turns it back. Until you save, the note is unchanged.
+  Only the first card in a note is picked up; the rest of the text stays in the card's notes.
 - Leaving the form saves it, like a note; **Discard** / **Cancel** doesn't.
-- Everything is encrypted like a note. Search finds cards by name, bank, network, last 4 digits or
-  "used", never by the full number, code, CVV or PIN. Backup, restore, select, pin and delete work too.
+- Everything is encrypted like a note. Search finds cards by name, bank, network, last 4 digits,
+  username, website or "used", never by the full number, code, CVV, PIN or password. Backup, restore, select, pin and delete work too.
 
 ### Sharing from other apps (Android)
 
 With the app installed (see below), select text or tap **Share** in any app and choose **Vault Notes**.
-Unlock, then save it as a note, a card or a gift card; the likely one is highlighted and the form is
+Unlock, then save it as a note, a card, a gift card or a password; the likely one is highlighted and the form is
 filled in with what was recognised (number, code, PIN, amount, date…). Check it before saving.
 The text is caught on the phone and kept in memory until you save it, never written to disk unencrypted.
 If you installed the app before this feature, open it once after updating; Android can take a day or so
@@ -164,6 +171,12 @@ version as a separate “(backup)” copy. It also works in a new vault or accou
 the passphrase the backup was made with. The `.md` and `.json` exports can't be restored.
 
 ## Security summary
+
+**Quantum computers:** notes are protected with symmetric encryption only (AES-256, keys from
+PBKDF2-SHA256). Quantum attacks on that are not practical (Grover's algorithm at best halves the
+strength, leaving about 128 bits), and "post-quantum" algorithms such as ML-KEM replace public-key
+encryption, which the vault doesn't use. What matters is a long, random passphrase.
+
 
 - **AES-256-GCM** per note, random IV, AAD bound to `uid` + `noteId`, and length padding.
 - **PBKDF2-SHA256, 600k iterations** turns the passphrase into a key-encryption key that wraps a random data key.

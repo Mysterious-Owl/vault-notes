@@ -133,6 +133,61 @@ const PASS = 'violet tractor ocean pencil 42';
   await m.waitForFunction(() => document.querySelectorAll('.card-note').length === 4, { timeout: 20000 });
   check('a half-finished edit was saved on lock', (await cards()).includes('HDFC Regalia Gold'), JSON.stringify(await cards()));
 
+  // ----- convert an existing note -----
+  await m.tap('#btn-fab'); await sleep(200);
+  await m.keyboard.type('**Number:** ||5555 5555 5555 4444||\nexp 09/38, cvv ||246||\nlimit 2 lakh');
+  await m.focus('#note-title'); await m.keyboard.type('ICICI card');
+  await m.goBack(); await sleep(500);
+  const noteId = await m.$$eval('.card-note', (c) => c.find((x) => x.textContent.includes('ICICI')).dataset.id);
+  await openCard('ICICI'); await m.tap('#btn-convert'); await sleep(300);
+  const form = await m.$$eval('#item-body [data-f]', (e) => Object.fromEntries(e.map((x) => [x.dataset.f, x.value])));
+  check('convert: form filled in from the note', form.title === 'ICICI card' && form.number === '5555 5555 5555 4444' && form.expiry === '09/38' && form.cvv === '246', JSON.stringify(form));
+  check('convert: secrets leave the text, the rest stays', form.body === '**Number:** ••••\nexp 09/38, cvv ••••\nlimit 2 lakh', JSON.stringify(form.body));
+  await m.screenshot({ path: out('items-convert.png') });
+  await m.goBack(); await sleep(400);
+  const noteText = () => m.$eval(`.card-note[data-id="${noteId}"]`, (c) => c.textContent);
+  check('convert: leaving without Save keeps the note', !(await isOpen()) && /limit 2 lakh/.test(await noteText()));
+  await openCard('ICICI'); await m.tap('#btn-convert'); await sleep(300);
+  await m.tap('#item-body .seg [data-value=gift]'); await sleep(100); await m.tap('#item-body .seg [data-value=card]'); await sleep(100);
+  await m.tap('#item-save'); await sleep(500);
+  check('convert: same note is now a card', /•••• 4444/.test(await noteText()) && (await m.$$('.card-note')).length === 5, await noteText());
+  await m.$$eval('.toast-action', (a) => a.at(-1).click()); await sleep(400);
+  check('convert: Undo brings the note back', /limit 2 lakh/.test(await noteText()) && !/•••• 4444/.test(await noteText()));
+  await openCard('ICICI');
+  check('convert: undone note has its full text', (await m.$eval('#note-body', (e) => e.value)).includes('||5555 5555 5555 4444||'));
+  await m.tap('#btn-convert'); await sleep(300); await m.tap('#item-save'); await sleep(500);
+  await m.evaluate(() => document.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyL', key: 'l', altKey: true, bubbles: true })));
+  await m.waitForFunction(() => !document.getElementById('screen-vault').hidden, { timeout: 10000 });
+  await m.type('#form-unlock [name=passphrase]', PASS); await m.keyboard.press('Enter');
+  await m.waitForFunction(() => document.querySelectorAll('.card-note').length === 5, { timeout: 20000 });
+  check('convert: still a card after unlocking again', /•••• 4444/.test(await noteText()));
+
+  // ----- passwords -----
+  await filter('login'); await m.tap('#btn-fab'); await sleep(300);
+  check('+ adds a password there', (await text('#item-heading')) === 'New password');
+  await m.type(f('title'), 'GitHub'); await m.type(f('username'), 'me@x.io'); await m.type(f('url'), 'github.com');
+  await m.type(f('password'), 'abc');
+  check('weak password is rated weak', (await text('.if-rate')) === 'Weak');
+  await m.tap('.if-generate');
+  const pw = await val('password');
+  check('generated password is long and mixed', pw.length === 20 && /[a-z]/.test(pw) && /[A-Z]/.test(pw) && /\d/.test(pw) && /[^\w]/.test(pw) && (await text('.if-rate')) === 'Strong');
+  await m.screenshot({ path: out('items-password-form.png') });
+  await m.tap('#item-save'); await sleep(400);
+  const tile = await text('#home');
+  check('home shows site and user, not the password', JSON.stringify(await cards()) === '["GitHub"]' && tile.includes('me@x.io') && !tile.includes(pw));
+  await openCard('GitHub');
+  check('password hidden until shown, website is a link', !(await text('#item-body')).includes(pw) && (await m.$eval('#item-body a', (a) => a.href)) === 'https://github.com/');
+  await m.tap('[aria-label="Copy Password"]'); await sleep(100);
+  check('password copied exactly', (await m.evaluate(() => window.__copied.at(-1))) === pw);
+  await m.screenshot({ path: out('items-password.png') });
+  await m.goBack(); await sleep(400);
+  check('search finds the user, never the password', JSON.stringify(await search('me@x')) === '["GitHub"]' && (await search(pw)).length === 0);
+  await m.evaluate(() => { const s = document.getElementById('search'); s.value = ''; s.dispatchEvent(new Event('input')); s.blur(); }); await sleep(400);
+  await filter('all');
+  check('all filters fit on a phone', await m.$eval('#type-filter', (e) => e.scrollWidth <= e.clientWidth));
+  await m.screenshot({ path: out('items-home.png') });
+  check('password is encrypted on the server', !(await m.evaluate(() => JSON.stringify([...window.__store]))).includes('github'));
+
   // ----- clipboard: clear on return if the 30 s passed in another app -----
   await openCard('HDFC');
   await m.evaluate(() => { const st = window.setTimeout; window.setTimeout = (fn, ms, ...a) => st(fn, ms === 30000 ? 50 : ms, ...a); });

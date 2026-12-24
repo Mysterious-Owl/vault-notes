@@ -217,6 +217,7 @@
         <button type="button" data-type="note" data-icon="note" aria-pressed="false">Notes</button>
         <button type="button" data-type="card" data-icon="card" aria-pressed="false">Cards</button>
         <button type="button" data-type="gift" data-icon="gift" aria-pressed="false">Gift cards</button>
+        <button type="button" data-type="login" data-icon="key" aria-pressed="false">Passwords</button>
       </div>
 
       <section id="sec-pinned" class="home-sec" hidden>
@@ -243,7 +244,7 @@
 
       <footer class="home-foot"><span data-icon="shield"></span><span id="note-count">0 notes</span><span class="dot">·</span>End-to-end encrypted</footer>
     </main>
-    <button type="button" class="fab fab-sm" id="btn-fab-card" title="New card or gift card" aria-label="New card or gift card" data-icon="card"></button>
+    <button type="button" class="fab fab-sm" id="btn-fab-card" title="New card, gift card or password" aria-label="New card, gift card or password" data-icon="card"></button>
     <button type="button" class="fab" id="btn-fab" title="New note (Alt+N)" aria-label="New note" data-icon="plus"></button>
   </section>
 
@@ -314,6 +315,7 @@
       <button class="icon-btn" type="button" id="btn-undo" title="Undo (Ctrl+Z)" aria-label="Undo" data-icon="undo" disabled></button>
       <button class="icon-btn" type="button" id="btn-redo" title="Redo (Ctrl+Shift+Z / Ctrl+Y)" aria-label="Redo" data-icon="redo" disabled></button>
       <button class="icon-btn" type="button" id="btn-info" title="Note info" aria-label="Note info" aria-expanded="false" aria-controls="note-info" data-icon="info"></button>
+      <button class="icon-btn" type="button" id="btn-convert" title="Convert to card, gift card or password" aria-label="Convert to card, gift card or password" data-icon="card"></button>
       <button class="icon-btn" type="button" id="btn-export-note" title="Export this note (.md)" aria-label="Export this note" data-icon="download"></button>
       <button class="icon-btn danger" type="button" id="btn-delete" title="Delete note" aria-label="Delete note" data-icon="trash"></button>
       <span class="grow"></span>
@@ -351,6 +353,7 @@
       <button class="btn ghost" type="button" data-share="note" data-icon="note">Note</button>
       <button class="btn ghost" type="button" data-share="card" data-icon="card">Credit / debit card</button>
       <button class="btn ghost" type="button" data-share="gift" data-icon="gift">Gift card</button>
+      <button class="btn ghost" type="button" data-share="login" data-icon="key">Password</button>
     </div>
     <div class="row end"><button class="btn ghost" type="button" id="share-discard">Don't save</button></div>
   </dialog>

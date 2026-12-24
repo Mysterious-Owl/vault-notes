@@ -9,7 +9,7 @@ import { closeNote, deleteCurrent, editAtPoint, keepCaretVisible, markDirty, new
 import { applyMd, handleListEnter, insertText } from './mdtools.js';
 import { doExport } from './export.js';
 import { wireTags } from './tags.js';
-import { newItem, wireItems } from './items.js';
+import { convertNote, newItem, wireItems } from './items.js';
 import { wireShare } from './share.js';
 import { clearSelection, closeMenu, selectAll, selectRange, selecting, toggleSelect, wireSelection } from './select.js';
 
@@ -19,7 +19,7 @@ export function wireApp() {
 
   // top bar: logo locks; floating + creates a note; layout lives in Settings
   $('#btn-brand').addEventListener('click', () => lock());
-  const addShown = () => (S.filter === 'card' || S.filter === 'gift' ? newItem(S.filter) : newNote());
+  const addShown = () => (['card', 'gift', 'login'].includes(S.filter) ? newItem(S.filter) : newNote());
   $('#btn-fab').addEventListener('click', () => { if (search?.filtering()) newNote(); else addShown(); });
   $('#btn-fab-card').addEventListener('click', () => newItem('card'));
   for (const b of $$('#type-filter [data-type]')) {
@@ -92,6 +92,7 @@ export function wireApp() {
   // note dialog
   $('#btn-close').addEventListener('click', closeNote);
   $('#btn-delete').addEventListener('click', deleteCurrent);
+  $('#btn-convert').addEventListener('click', convertNote);
   $('#btn-export-note').addEventListener('click', () => doExport('note-md'));
   $('#btn-mode').addEventListener('click', () => {
     setMode(S.mode === 'edit' ? 'view' : 'edit');

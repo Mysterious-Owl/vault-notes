@@ -16,6 +16,9 @@ const PASS = 'violet tractor ocean pencil 42';
   const c = parseShared('HDFC debit card 4111 1111 1111 1111 exp 12/37 cvv 123, ref 12345');
   check('bank card: number, expiry, CVV, kind', c.suggest === 'card' && c.card.item.number === '4111111111111111' && c.card.item.expiry === '12/37' && c.card.item.cvv === '123' && c.card.item.kind === 'debit');
   check('only whole values are hidden', c.card.body === 'HDFC debit card •••• exp 12/37 cvv ••••, ref 12345', c.card.body);
+  const l = parseShared('https://www.github.com/login\n**User:** me@x.io\nPassword: ||a|b$1*(x)||\nold a$1');
+  check('password: site, user, password', parseShared('user: bob\npassword: p@ss$1*.Z').login.item.password === 'p@ss$1*.Z' && l.suggest === 'login' && l.login.title === 'github.com' && l.login.item.username === 'me@x.io', JSON.stringify(l.login));
+  check('password with symbols hidden in the notes', parseShared('user: bob\npassword: p@ss$1*.Z').login.body === 'user: bob\npassword: ••••');
   check('ordinary text is a note', parseShared('Call me at 9876543210, order 12345678901234').suggest === 'note');
 
   // Android opens the app with a POST to /share; a form on another page does the same here.

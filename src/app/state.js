@@ -47,7 +47,7 @@ export const S = {
   clickTimer: null,     // pending single-click (waits to see if it becomes a double-click)
   selected: new Set(),  // ids of notes selected on the home page (multi-select)
   selAnchor: null,      // last toggled note (Shift+click selects the range from here)
-  filter: 'all',        // home page: 'all' | 'note' | 'card' | 'gift'
+  filter: 'all',        // home page: 'all' | 'note' | 'card' | 'gift' | 'login'
   shared: null,         // {title, text} from another app, waiting to be saved (memory only)
   shownIds: [],         // ids on the home page, in display order
   lpUntil: 0,           // a long-press just selected a note: ignore the click that follows

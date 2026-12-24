@@ -1,19 +1,20 @@
-// Vault Notes — Cards and gift cards: how they look, and the dialog to view and edit them.
+// Vault Notes — Cards, gift cards and passwords: how they look, and the dialog to view and edit them.
 // They are notes with an `item` in the encrypted payload (see ../items.js), so sync, search,
 // selection, backup and delete are the same code as for notes.
 
 import { doc } from 'firebase/firestore';
-import { digits, cleanItem, expiryState, expiryText, formatNumber, itemHasData, itemLabel, luhnOk, maskTail, network } from '../items.js';
-import { renderMarkdown } from '../markdown.js';
-import { $, copySensitive, fmtDate, h, toast } from '../util.js';
+import { digits, cleanItem, expiryState, expiryText, formatNumber, fullUrl, generatePassword, hostOf, itemHasData, itemLabel, luhnOk, maskTail, network, parseNote } from '../items.js';
+import { renderMarkdown, safeUrl } from '../markdown.js';
+import { $, copySensitive, fmtDate, h, strength, toast } from '../util.js';
 import { icon } from '../icons.js';
 import { S, search } from './state.js';
 import { notesCol } from './auth.js';
 import { payloadOf, queueWrite } from './store.js';
-import { displayTitle, renderList } from './grid.js';
+import { displayTitle, isEmptyNote, renderList } from './grid.js';
 import { closeNote, pushNoteEntry, removeNote } from './editor.js';
 
-// The open dialog: { id, isNew, editing, type, kind, values, start }. `values` holds the form's
+// The open dialog: { id, isNew, editing, type, kind, values, start, convert }. `convert` = the parsed
+// note that is being turned into a card (only an explicit Save does that). `values` holds the form's
 // text by field name (also of the other type, so switching type keeps what was typed).
 let cur = null;
 
@@ -30,22 +31,23 @@ function tone(text) {
 export function plastic(n, title = displayTitle(n)) {
   const it = n.item;
   const gift = it.type === 'gift';
+  const login = it.type === 'login';
   const state = it.usedAt ? '' : expiryState(it);
   const badge = it.usedAt ? 'Used' : { expired: 'Expired', soon: 'Expires soon' }[state];
-  return h('div', { class: `plastic tone-${tone(displayTitle(n))}${gift ? ' gift' : ''}${it.usedAt ? ' used' : ''}` },
-    h('div', { class: 'pl-top' }, h('strong', { class: 'pl-title' }, title), gift ? icon('gift') : null),
+  return h('div', { class: `plastic tone-${tone(displayTitle(n))}${login ? ' login' : ''}${it.usedAt ? ' used' : ''}` },
+    h('div', { class: 'pl-top' }, h('strong', { class: 'pl-title' }, title), gift || login ? icon(gift ? 'gift' : 'key') : null),
     badge ? h('span', { class: `pl-badge ${state}` }, badge) : null,
-    h('div', { class: 'pl-main' }, gift ? (it.amount || (it.code ? maskTail(it.code) : 'Gift card')) : (it.number ? `•••• ${it.number.slice(-4)}` : '••••')),
+    h('div', { class: 'pl-main' }, login ? (it.username || '••••••••') : gift ? (it.amount || (it.code ? maskTail(it.code) : 'Gift card')) : (it.number ? `•••• ${it.number.slice(-4)}` : '••••')),
     h('div', { class: 'pl-foot' },
-      h('span', null, gift ? (it.usedAt ? `Used ${fmtDate(new Date(it.usedAt))}` : expiryText(it) && `Until ${expiryText(it)}`) : it.expiry),
-      h('span', null, gift ? '' : `${network(it.number)} ${it.kind}`.trim())),
+      h('span', null, login ? hostOf(it.url) : gift ? (it.usedAt ? `Used ${fmtDate(new Date(it.usedAt))}` : expiryText(it) && `Until ${expiryText(it)}`) : it.expiry),
+      h('span', null, gift || login ? '' : `${network(it.number)} ${it.kind}`.trim())),
   );
 }
 
 // ---------- view ----------
-function row(label, value, { shown = value, secret = false, copy = value, state = '' } = {}) {
+function row(label, value, { shown = value, secret = false, copy = value, state = '', href = null } = {}) {
   if (!value) return null;
-  const text = h('span', { class: `if-value${secret ? ' mono' : ''}${state ? ` ${state}` : ''}` }, secret ? shown : value);
+  const text = h('span', { class: `if-value${secret ? ' mono' : ''}${state ? ` ${state}` : ''}` }, secret ? shown : href ? h('a', { href, target: '_blank', rel: 'noopener noreferrer nofollow' }, value) : value);
   let open = false;
   const eye = secret && h('button', { type: 'button', class: 'icon-btn', title: 'Show', 'aria-label': `Show ${label}` }, icon('eye'));
   if (eye) {
@@ -73,7 +75,9 @@ function renderView() {
   const it = n.item;
   const gift = it.type === 'gift';
   const state = it.usedAt ? '' : expiryState(it);
-  const rows = gift
+  const rows = it.type === 'login'
+    ? [row('Username', it.username), row('Password', it.password, { secret: true, shown: '••••••••••' }), row('Website', it.url, { href: safeUrl(fullUrl(it.url)) })]
+    : gift
     ? [row('Code', it.code, { secret: true, shown: maskTail(it.code) }), row('PIN', it.pin, { secret: true, shown: '••••' }), row('Balance', it.amount), row('Valid until', expiryText(it), { state })]
     : [row('Card number', formatNumber(it.number), { secret: true, shown: maskTail(it.number), copy: it.number }), row('Expires', it.expiry, { state }), row('CVV', it.cvv, { secret: true, shown: '•••' }), row('Name on card', it.name), row('PIN', it.pin, { secret: true, shown: '••••' })];
   $('#item-body').replaceChildren(
@@ -112,6 +116,12 @@ const FORM = {
     ['amount', 'Balance', { ...TEXT, maxlength: '30', placeholder: 'e.g. ₹500' }, 'half'],
     ['giftExpiry', 'Valid until', { type: 'date', autocomplete: 'off' }],
   ],
+  login: [
+    ['title', 'Site or app', { ...TEXT, autocapitalize: 'words', maxlength: '200', placeholder: 'e.g. GitHub' }],
+    ['username', 'Username or email', { ...TEXT, inputmode: 'email', maxlength: '200' }],
+    ['password', 'Password', { ...TEXT, class: 'mono', maxlength: '500' }],
+    ['url', 'Website', { ...TEXT, inputmode: 'url', maxlength: '500', placeholder: 'Optional, e.g. github.com' }],
+  ],
 };
 
 function seg(label, options, value, onPick) {
@@ -139,6 +149,14 @@ function renderForm({ focus = false } = {}) {
     });
     if (name === 'number') input.addEventListener('blur', checkNumber);
     input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); done(); } });
+    if (name === 'password') {
+      const rate = h('span', { class: 'if-rate', role: 'status' });
+      const update = () => { const s = strength(input.value); rate.textContent = s.label; rate.dataset.score = String(s.score); };
+      input.addEventListener('input', update);
+      update();
+      const make = h('button', { type: 'button', class: 'link if-generate', onclick: () => { input.value = generatePassword(); v.password = input.value; update(); } }, 'Generate a strong one');
+      return h('div', { class: 'field' }, h('label', { class: 'field' }, label, input), h('div', { class: 'if-pwline' }, rate, make));
+    }
     return h('label', { class: `field${size ? ` ${size}` : ''}` }, label, input, name === 'number' ? warn : null);
   });
   const notes = h('textarea', { rows: '3', maxlength: '20000', spellcheck: 'false', autocomplete: 'off', placeholder: 'Optional', dataset: { f: 'body' } });
@@ -146,13 +164,19 @@ function renderForm({ focus = false } = {}) {
   notes.addEventListener('input', () => { v.body = notes.value; });
 
   $('#item-body').replaceChildren(h('div', { class: 'if-form' },
-    cur.isNew ? seg('Type', [['card', 'Card', 'card'], ['gift', 'Gift card', 'gift']], cur.type, (t) => { cur.type = t; renderForm({ focus: true }); }) : '',
+    cur.isNew ? seg('Type', [['card', 'Card', 'card'], ['gift', 'Gift card', 'gift'], ['login', 'Password', 'key']], cur.type, pickType) : '',
     cur.type === 'card' ? seg('Kind of card', [['credit', 'Credit'], ['debit', 'Debit']], cur.kind, (k) => { cur.kind = k; renderForm(); }) : '',
     ...fields,
     h('label', { class: 'field' }, 'Notes', notes)));
   checkNumber();
-  $('#item-heading').textContent = `${cur.isNew ? 'New' : 'Edit'} ${cur.type === 'gift' ? 'gift card' : 'card'}`;
+  $('#item-heading').textContent = `${cur.convert ? 'Convert to' : cur.isNew ? 'New' : 'Edit'} ${{ gift: 'gift card', login: 'password' }[cur.type] || 'card'}`;
   if (focus) $('#item-body input').focus();
+}
+
+function pickType(type) {
+  cur.type = type;
+  if (cur.convert) Object.assign(cur, prefillValues(type, cur.convert[type])); // what was found for this type
+  renderForm({ focus: !cur.convert });
 }
 
 /** "1227" → "12/27"; deleting back over the slash works too. */
@@ -166,7 +190,7 @@ function formatExpiry(value, before) {
 function render(opts) {
   $('#item-view-actions').hidden = cur.editing;
   $('#item-edit-actions').hidden = !cur.editing;
-  $('#item-discard').lastChild.textContent = cur.isNew ? 'Discard' : 'Cancel';
+  $('#item-discard').lastChild.textContent = cur.isNew && !cur.convert ? 'Discard' : 'Cancel';
   if (cur.editing) renderForm(opts); else renderView();
   $('#item-scroll').scrollTop = 0;
 }
@@ -181,7 +205,7 @@ function readForm() {
 const filled = (f) => !!(f.title || f.body.trim() || itemHasData(f.item));
 
 export function itemDirty() {
-  if (!cur?.editing) return false;
+  if (!cur?.editing || cur.convert) return false; // leaving a conversion keeps the note
   const f = readForm();
   return filled(f) && JSON.stringify(f) !== cur.start;
 }
@@ -219,9 +243,22 @@ function done() {
   if (!filled(readForm())) { toast('Nothing to save yet.'); closeItem(); return; }
   const wasNew = cur.isNew;
   const label = itemLabel(readForm().item);
-  if (saveItem()) toast(`${label} saved.`, 'ok');
+  const n = S.notes.get(cur.id);
+  const before = cur.convert && n && { title: n.title, body: n.body, item: null, updatedAt: n.updatedAt };
+  cur.convert = null;
+  if (saveItem()) {
+    if (before) toast(`Converted to a ${label.toLowerCase()}.`, 'ok', 8000, { label: 'Undo', fn: () => undoConvert(n, before) });
+    else toast(`${label} saved.`, 'ok');
+  }
   if (wasNew) closeItem();
   else { cur.editing = false; render(); }
+}
+
+function undoConvert(n, before) {
+  if (!S.key || S.notes.get(n.id) !== n) return; // locked or deleted meanwhile
+  if (cur?.id === n.id) resetItem();
+  Object.assign(n, before);
+  write(n, false);
 }
 
 function toggleUsed() {
@@ -259,14 +296,28 @@ export function openItem(id, mode = 'view') {
   if (mode === 'edit') startEdit();
 }
 
-/** New card / gift card; `prefill` = { title, body, item } from shared text. */
-export function newItem(type = 'card', prefill = null) {
-  if (!S.key) return;
+/** { title, body, item } → the form's values and kind. */
+function prefillValues(type, prefill) {
   const it = prefill?.item || {};
   const values = { ...it, title: prefill?.title || '', body: prefill?.body || '' };
   if (type === 'gift') { values.giftExpiry = it.expiry || ''; values.expiry = ''; } else values.number = formatNumber(it.number || '');
+  return { values, kind: it.kind || 'credit' };
+}
+
+/** New card / gift card; `prefill` = { title, body, item } from shared text. */
+export function newItem(type = 'card', prefill = null) {
+  if (!S.key) return;
   // start '' : anything filled in (even untouched shared text) counts as unsaved
-  show({ id: doc(notesCol()).id, isNew: true, editing: true, type, kind: it.kind || 'credit', values, start: '' }, { focus: !prefill });
+  show({ id: doc(notesCol()).id, isNew: true, editing: true, type, ...prefillValues(type, prefill), start: '' }, { focus: !prefill });
+}
+
+/** Turn the open note into a card / gift card: same note (tags, pin, dates), after you check the form. */
+export function convertNote() {
+  const n = S.notes.get(S.currentId);
+  if (!n) return;
+  if (isEmptyNote(n)) { toast('Write something in the note first.'); return; }
+  const parsed = parseNote(n);
+  show({ id: n.id, isNew: true, editing: true, type: parsed.suggest, ...prefillValues(parsed.suggest, parsed[parsed.suggest]), start: '', convert: parsed });
 }
 
 /** Wipe the dialog's DOM and state (decrypted data), without saving. */
@@ -278,7 +329,8 @@ export function resetItem() {
 
 /** Close; like a note, whatever was typed is saved. */
 export function closeItem() {
-  if (saveItem()) toast('Saved.', 'ok');
+  if (cur?.convert) toast('Not converted. Your note is unchanged.');
+  else if (saveItem()) toast('Saved.', 'ok');
   resetItem();
 }
 
@@ -299,7 +351,8 @@ export function wireItems() {
   $('#item-edit').addEventListener('click', () => startEdit());
   $('#item-used').addEventListener('click', toggleUsed);
   $('#item-discard').addEventListener('click', () => {
-    if (cur.isNew) resetItem();
+    if (cur.convert) closeItem();
+    else if (cur.isNew) resetItem();
     else { cur.editing = false; render(); }
   });
   $('#item-pin').addEventListener('click', () => {

@@ -148,7 +148,7 @@ export function renderList() {
     b.disabled = filtering;
   }
   // + adds what you're looking at; the small button above it adds a card from the other views
-  const adds = { card: 'New card', gift: 'New gift card' }[type];
+  const adds = { card: 'New card', gift: 'New gift card', login: 'New password' }[type];
   $('#btn-fab').title = adds || 'New note (Alt+N)';
   $('#btn-fab').setAttribute('aria-label', adds || 'New note');
   $('#btn-fab-card').hidden = !!adds;
@@ -163,8 +163,8 @@ export function renderList() {
 
   $('#home-empty').hidden = shown.length > 0;
   $('#home-empty-text').textContent = filtering ? search.emptyMessage()
-    : { card: 'Save your credit and debit cards here', gift: 'Save your gift cards here, and mark them once used' }[type] || 'Notes you add appear here';
-  $('#home-empty .shortcuts').hidden = type === 'card' || type === 'gift';
+    : { card: 'Save your credit and debit cards here', gift: 'Save your gift cards here, and mark them once used', login: 'Save your logins and passwords here' }[type] || 'Notes you add appear here';
+  $('#home-empty .shortcuts').hidden = !!adds;
 
   // drop cached cards of deleted notes
   for (const id of cardCache.keys()) if (!S.notes.has(id)) cardCache.delete(id);

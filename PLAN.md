@@ -127,6 +127,7 @@ DEK ──AES-256-GCM wrap with device KEK──► stored in that device's loca
       (clickable checkboxes), quotes, links, horizontal rules, `||secrets||`
 - [x] Export: note → `.md`, all → `.md`, all → `.json`, **encrypted backup** → `.json`
 - [x] Restore from an encrypted backup (adds missing notes, never overwrites; works across vaults)
+- [x] Passwords (generator, strength); convert existing notes to a card, gift card or password
 - [x] Credit / debit cards and gift cards (balance, expiry, mark as used), filters on the home page
 - [x] Share text from other Android apps into a note, card or gift card
 - [x] Tags with suggestions, encrypted with the note and searchable
