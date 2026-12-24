@@ -18,3 +18,6 @@ export function fmtFull(d) {
 
 /** A date as YYYY-MM-DD in the local time zone (toISOString would give the UTC day). */
 export const isoDay = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+/** "5 Jan" */
+export const fmtDay = (d) => d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' });

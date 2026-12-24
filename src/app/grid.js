@@ -23,7 +23,7 @@ export function sortedNotes() {
     .sort((a, b) => (b.pinned - a.pinned) || (isUsed(a) - isUsed(b)) || (b.updatedAt - a.updatedAt));
 }
 
-export const displayTitle = (n) => n.title.trim() || (n.item && itemLabel(n.item)) || n.body.trim().split('\n')[0].replace(/^#+\s*/, '').replace(/\|\|[^|\n]+?\|\|/g, '••••').slice(0, 80) || 'Untitled';
+export const displayTitle = (n) => n.title.trim() || (n.item && (n.item.bank || itemLabel(n.item))) || n.body.trim().split('\n')[0].replace(/^#+\s*/, '').replace(/\|\|[^|\n]+?\|\|/g, '••••').slice(0, 80) || 'Untitled';
 export const isEmptyNote = (n) => !n.title.trim() && !n.body.trim() && !n.item;
 
 export function scheduleList() {

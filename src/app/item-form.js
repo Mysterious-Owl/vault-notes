@@ -2,7 +2,7 @@
 // { type, kind, values }: `values` holds each field's text by name, also of the other types, so
 // switching type keeps what was typed.
 
-import { cleanItem, digits, formatNumber, generatePassword, itemHasData, luhnOk } from '../items.js';
+import { BANK_NAMES, NETWORKS, cleanItem, digits, formatNumber, generatePassword, itemHasData, luhnOk, network, ordinal } from '../items.js';
 import { h, strength } from '../util.js';
 import { icon } from '../icons.js';
 
@@ -10,15 +10,24 @@ const TEXT = { type: 'text', autocomplete: 'off', autocapitalize: 'off', spellch
 const WORDS = { ...TEXT, autocapitalize: 'words', maxlength: '200' };
 const NUM = { ...TEXT, inputmode: 'numeric' };
 
-/** Per type: [field name, label, input attributes, 'half' = half width]. */
+const DAYS = [['', 'Not set'], ...Array.from({ length: 31 }, (_, i) => [String(i + 1), `${ordinal(i + 1)} of month`])];
+
+/**
+ * Per type: [field name, label, input attributes, 'half' = half width].
+ * `options` in the attributes makes it a dropdown, `suggest` offers values while typing.
+ */
 const FIELDS = {
   card: [
-    ['title', 'Bank or card name', { ...WORDS, placeholder: 'e.g. HDFC Regalia' }],
+    ['bank', 'Bank', { ...WORDS, maxlength: '60', placeholder: 'e.g. HDFC Bank', suggest: BANK_NAMES }, 'half'],
+    ['title', 'Card name', { ...WORDS, placeholder: 'e.g. Regalia' }, 'half'],
     ['number', 'Card number', { ...NUM, maxlength: '23', placeholder: '0000 0000 0000 0000' }],
+    ['network', 'Network', { options: [['', 'Auto'], ...NETWORKS.map((x) => [x, x])] }, 'half'],
     ['expiry', 'Expires', { ...NUM, maxlength: '5', placeholder: 'MM/YY' }, 'half'],
     ['cvv', 'CVV', { ...NUM, maxlength: '4', placeholder: 'Optional' }, 'half'],
+    ['pin', 'PIN', { ...NUM, maxlength: '12', placeholder: 'Optional' }, 'half'],
     ['name', 'Name on card', { ...TEXT, autocapitalize: 'characters', maxlength: '60', placeholder: 'Optional' }],
-    ['pin', 'PIN', { ...NUM, maxlength: '12', placeholder: 'Optional' }],
+    ['billDay', 'Bill date', { options: DAYS }, 'half'],
+    ['dueDay', 'Due date', { options: DAYS }, 'half'],
   ],
   gift: [
     ['title', 'Store or brand', { ...WORDS, placeholder: 'e.g. Amazon' }],
@@ -36,6 +45,7 @@ const FIELDS = {
 };
 const TYPES = [['card', 'Card', 'card'], ['gift', 'Gift card', 'gift'], ['login', 'Password', 'key']];
 const KINDS = [['credit', 'Credit'], ['debit', 'Debit']];
+const CREDIT_ONLY = new Set(['billDay', 'dueDay']); // debit cards have no bill
 
 /** { title, body, item } → form state. A card's expiry (MM/YY) and a gift card's (a date) are separate fields. */
 export function toForm(type, { title = '', body = '', item = null } = {}) {
@@ -60,10 +70,11 @@ export const isFilled = ({ title, body, item }) => !!(title || body.trim() || it
  * @param {{typeSwitch: boolean, onType: (type)=>void, onKind: (kind)=>void, onSubmit: ()=>void}} opts
  */
 export function buildForm(form, { typeSwitch, onType, onKind, onSubmit }) {
+  const fields = FIELDS[form.type].filter(([name]) => form.kind === 'credit' || !CREDIT_ONLY.has(name));
   return h('div', { class: 'if-form' },
-    typeSwitch ? segmented('Type', TYPES, form.type, onType) : null,
-    form.type === 'card' ? segmented('Kind of card', KINDS, form.kind, onKind) : null,
-    ...FIELDS[form.type].map((f) => field(form.values, f, onSubmit)),
+    typeSwitch ? segmented('Save as', TYPES, form.type, onType) : null,
+    form.type === 'card' ? h('div', { class: 'field' }, 'Type', segmented('Type', KINDS, form.kind, onKind)) : null,
+    ...fields.map((f) => field(form.values, f, onSubmit)),
     h('label', { class: 'field' }, 'Notes', notesBox(form.values)));
 }
 
@@ -82,18 +93,37 @@ function notesBox(values) {
 
 const FORMATTERS = { number: formatNumber, expiry: formatExpiry };
 
-function field(values, [name, label, attrs, size], onSubmit) {
-  const input = h('input', { ...attrs, dataset: { f: name } });
+function field(values, [name, label, { options, suggest, ...attrs }, size], onSubmit) {
+  if (options) return h('label', { class: `field ${size}` }, label, dropdown(values, name, options));
+  const list = suggest ? `if-list-${name}` : null;
+  const input = h('input', { ...attrs, list, dataset: { f: name } });
   input.value = values[name] || '';
   input.addEventListener('input', () => {
     // format while typing at the end; leave the text alone when correcting in the middle
     if (FORMATTERS[name] && input.selectionStart === input.value.length) input.value = FORMATTERS[name](input.value, values[name] || '');
     values[name] = input.value;
+    if (name === 'number') showNetwork(input.closest('.if-form'), input.value);
   });
   input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); onSubmit(); } });
   if (name === 'password') return withGenerator(values, label, input);
-  return h('label', { class: `field${size ? ` ${size}` : ''}` }, label, input, name === 'number' ? typoWarning(input) : null);
+  return h('label', { class: `field${size ? ` ${size}` : ''}` }, label, input,
+    name === 'number' ? typoWarning(input) : null,
+    list ? h('datalist', { id: list }, ...suggest.map((x) => h('option', { value: x }))) : null);
 }
+
+function dropdown(values, name, options) {
+  const now = values[name] || '';
+  const all = options.some(([v]) => v === now) ? options : [...options, [now, now]]; // picked in a newer version
+  const select = h('select', { autocomplete: 'off', dataset: { f: name } }, ...all.map(([v, text]) => h('option', { value: v }, text)));
+  select.value = now;
+  if (name === 'network') select.options[0].textContent = autoText(values.number);
+  select.addEventListener('change', () => { values[name] = select.value; });
+  return select;
+}
+
+/** The network dropdown's first choice says what the number gives: "Auto (Visa)". */
+const autoText = (number) => { const x = network(number || ''); return x ? `Auto (${x})` : 'Auto'; };
+const showNetwork = (form, number) => { form.querySelector('[data-f=network]').options[0].textContent = autoText(number); };
 
 /** Points out a mistyped card number (its check digit doesn't match) after leaving the field. */
 function typoWarning(input) {

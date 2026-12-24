@@ -1,10 +1,11 @@
 // Cards, gift cards and passwords: the pure logic (no DOM). An item is a note with an extra `item` object in
 // its encrypted payload; the note's title is the bank / store / site and its body holds free-form notes.
-//   card: { type:'card', kind:'credit'|'debit', number, name, expiry:'MM/YY', cvv, pin }
+//   card: { type:'card', kind:'credit'|'debit', bank, network ('' = from the number), number, name,
+//           expiry:'MM/YY', cvv, pin, billDay, dueDay: '1'…'31' (day of the month, credit cards only) }
 //   login: { type:'login', username, password, url }
 //   gift: { type:'gift', code, pin, amount, expiry:'YYYY-MM-DD', usedAt: epoch ms | 0 }
 
-import { isoDay } from './dates.js';
+import { fmtDay, isoDay } from './dates.js';
 
 /**
  * What differs per type:
@@ -17,14 +18,16 @@ import { isoDay } from './dates.js';
  */
 const TYPES = {
   card: {
-    fields: { number: 23, name: 60, expiry: 5, cvv: 4, pin: 12 },
+    fields: { bank: 60, network: 20, number: 23, name: 60, expiry: 5, cvv: 4, pin: 12, billDay: 2, dueDay: 2 },
     clean: (out, raw) => {
       out.kind = raw.kind === 'debit' ? 'debit' : 'credit';
       out.number = digits(out.number).slice(0, 19);
+      for (const k of ['billDay', 'dueDay']) if (out.kind === 'debit' || !(+out[k] >= 1 && +out[k] <= 31)) out[k] = '';
     },
     label: (it) => (it.kind === 'debit' ? 'Debit card' : 'Credit card'),
-    search: (it) => [network(it.number), it.number.slice(-4), it.name],
-    rows: (it) => [['Number', formatNumber(it.number)], ['Name', it.name], ['Expires', it.expiry], ['CVV', it.cvv], ['PIN', it.pin]],
+    search: (it) => [it.bank, cardNetwork(it), it.number.slice(-4), it.name],
+    rows: (it) => [['Bank', it.bank], ['Network', cardNetwork(it)], ['Number', formatNumber(it.number)], ['Name', it.name], ['Expires', it.expiry], ['CVV', it.cvv], ['PIN', it.pin],
+      ['Bill date', everyMonth(it.billDay)], ['Due date', everyMonth(it.dueDay)]],
   },
   gift: {
     fields: { code: 80, pin: 20, amount: 30, expiry: 10 },
@@ -71,6 +74,13 @@ export function network(number) {
   if (/^(5[06789]|6)/.test(n)) return 'Maestro';
   return '';
 }
+
+export const NETWORKS = ['Visa', 'Mastercard', 'RuPay', 'Amex', 'Diners', 'Discover', 'JCB', 'Maestro', 'UnionPay'];
+/** The network that was picked, or else the one the number belongs to. */
+export const cardNetwork = (item) => item.network || network(item.number);
+
+/** "4111 1111 1111 1111" → "•••• •••• •••• 1111" */
+export const maskNumber = (number) => formatNumber(number).replace(digits(number).length > 8 ? /\d(?=(?:\D*\d){4})/g : /\d/g, '•');
 
 /** 4111111111111111 → "4111 1111 1111 1111" (Amex and Diners: 4-6-5). */
 export function formatNumber(number) {
@@ -125,6 +135,20 @@ export function expiryText(item) {
   return d ? d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : '';
 }
 
+// ---------- bill and due dates ----------
+export const ordinal = (d) => `${d}${(d % 100 > 10 && d % 100 < 14) ? 'th' : ['th', 'st', 'nd', 'rd'][d % 10] || 'th'}`;
+const everyMonth = (day) => (day ? `${ordinal(+day)} of every month` : '');
+
+/** The next date (today included) with this day of the month; a shorter month uses its last day. */
+export function nextMonthly(day, now = new Date()) {
+  const inMonth = (m) => new Date(now.getFullYear(), m, Math.min(+day, new Date(now.getFullYear(), m + 1, 0).getDate()));
+  const d = inMonth(now.getMonth());
+  return d.getDate() >= now.getDate() ? d : inMonth(now.getMonth() + 1);
+}
+
+/** "5th of every month, next on 5 Jan" */
+export const monthlyText = (day) => (day ? `${everyMonth(day)}, next on ${fmtDay(nextMonthly(day))}` : '');
+
 // ---------- passwords ----------
 /** What was typed as the website → a full address ("github.com" → "https://github.com"), or ''. */
 export const fullUrl = (url) => (!url ? '' : /^https?:\/\//i.test(url) ? url : `https://${url}`);
@@ -149,6 +173,7 @@ export function generatePassword(length = 20) {
 }
 
 // ---------- free text (shared, or a note) → suggested item ----------
+export const BANK_NAMES = ['HDFC Bank', 'ICICI Bank', 'SBI', 'Axis Bank', 'Kotak', 'IndusInd Bank', 'Yes Bank', 'IDFC First Bank', 'RBL Bank', 'Federal Bank', 'AU Bank', 'Bank of Baroda', 'PNB', 'Canara Bank', 'Union Bank', 'HSBC', 'Standard Chartered', 'American Express', 'OneCard'];
 const BANKS = /\b(HDFC|ICICI|SBI|Axis|Kotak|IndusInd|Yes Bank|IDFC(?: First)?|RBL|Federal|AU Bank|BOB|PNB|Canara|HSBC|Citi(?:bank)?|Standard Chartered|American Express|Amex|Chase|Capital One|Barclays|Revolut|Wise|OneCard)\b/i;
 const STORES = /\b(Amazon(?: Pay)?|Flipkart|Myntra|Ajio|Nykaa|Swiggy|Zomato|BigBasket|Blinkit|Uber|Ola|MakeMyTrip|BookMyShow|Croma|Decathlon|IKEA|Lifestyle|Shoppers Stop|Westside|Pantaloons|Tanishq|Starbucks|Domino'?s|Google Play|Apple|Netflix|Spotify|Steam|PlayStation|Xbox|Walmart|Target|eBay|Best Buy|Nike|Adidas|H&M|Zara|Sephora|Airbnb)\b/i;
 const GIFT = /gift\s*-?\s*(card|voucher)|e-?\s?gift|voucher|coupon|redeem/i;
@@ -224,10 +249,10 @@ export function parseShared(text) {
       item: cleanItem({ type: 'gift', code, pin, amount: amount.replace(/^(rs\.?|inr)\s*/i, '₹').replace(/\s+/g, ' '), expiry: findDate(src) }),
     },
     card: {
-      title: src.match(BANKS)?.[0] || '',
+      title: '',
       body: cardBody,
       item: cleanItem({
-        type: 'card', kind: /\bdebit\b/i.test(src) ? 'debit' : 'credit', number: cards[0] || '', cvv, pin,
+        type: 'card', bank: src.match(BANKS)?.[0] || '', kind: /\bdebit\b/i.test(src) ? 'debit' : 'credit', number: cards[0] || '', cvv, pin,
         expiry: exp ? `${exp[1]}/${exp[2]}` : '',
         name: src.match(/\bname(?: on card)?\s*[:=-]\s*([A-Za-z][A-Za-z .]{2,40})/i)?.[1] || '',
       }),

@@ -50,8 +50,10 @@ export function noteFields(plain, ts) {
   const { title, body, pinned, tags, item, created, modified, ...extra } = plain; // eslint-disable-line no-unused-vars
   const known = cleanItem(item);
   if (item && !known) extra.item = item;
+  const itemExtra = known ? Object.fromEntries(Object.entries(item).filter(([k]) => !Object.hasOwn(known, k))) : {};
   return {
     extra, // written by a newer version of the app: kept as is, so saving here doesn't erase it
+    itemExtra, // the same for fields inside the item
     title: typeof plain.title === 'string' ? plain.title : '',
     body: typeof plain.body === 'string' ? plain.body : '',
     pinned: !!plain.pinned,
@@ -125,7 +127,7 @@ export const payloadOf = (n) => ({
   body: n.body,
   pinned: !!n.pinned,
   ...(n.tags?.length ? { tags: n.tags } : {}), // only stored when there are any
-  ...(n.item ? { item: n.item } : {}),
+  ...(n.item ? { item: { ...n.itemExtra, ...n.item } } : {}),
   created: n.createdAt.getTime(),
   modified: n.updatedAt.getTime(),
 });

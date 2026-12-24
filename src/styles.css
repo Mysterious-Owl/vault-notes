@@ -666,6 +666,21 @@ input:focus, select:focus { outline: none; border-color: var(--accent); box-shad
 .pl-foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 10px; font-size: 0.76rem; opacity: .9; }
 .plastic:not(.is-login) .pl-foot span::first-letter { text-transform: uppercase; }
 
+.pl-bank { padding-right: 20px; font-size: 0.76rem; opacity: .9; overflow-wrap: anywhere; }
+
+/* an opened bank card, laid out like the real one */
+.item-dialog .plastic.cv { aspect-ratio: 1.586; min-height: 0; gap: 2px; cursor: pointer; }
+.cv-kind { font-size: 0.8rem; text-transform: capitalize; opacity: .9; }
+.cv-chip { width: 38px; height: 28px; margin-top: auto; border-radius: 6px; background: linear-gradient(135deg, #e9d18b, #b08d3c); }
+.item-dialog .cv .pl-main { margin: 6px 0 auto; font-size: clamp(0.95rem, 6.4cqi, 1.6rem); white-space: nowrap; user-select: text; }
+.cv-foot { display: flex; align-items: flex-end; gap: 16px; font-size: 0.86rem; }
+.cv-foot > span { display: flex; flex-direction: column; min-width: 0; }
+.cv-foot small { font-size: 0.66rem; opacity: .8; }
+.cv-name { flex: 0 1 auto; }
+.cv-name strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cv-foot .cv-network { margin-left: auto; font-size: 1rem; font-weight: 800; font-style: italic; }
+.cv-toggle { width: 100%; margin-top: 10px; justify-content: center; }
+
 /* on the home page the plastic is the card */
 .card-note.item { padding: 0; }
 .card-note.item .plastic { border-radius: 0; }
@@ -694,7 +709,7 @@ input:focus, select:focus { outline: none; border-color: var(--accent); box-shad
 .if-form { display: flex; flex-wrap: wrap; gap: 14px; }
 .if-form > * { flex: 1 1 100%; min-width: 0; }
 .if-form > .half { flex: 1 1 calc(50% - 7px); }
-.if-form > .seg button { flex: 1; justify-content: center; }
+.if-form .seg button { flex: 1; justify-content: center; }
 .if-form textarea, .if-form input[type=date] {
   width: 100%; padding: 11px 13px; font: 400 0.95rem/1.5 var(--font); resize: vertical;
   background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--radius-sm); color: var(--text);
@@ -766,7 +781,7 @@ input:focus, select:focus { outline: none; border-color: var(--accent); box-shad
   .type-filter { gap: 6px; }
   .type-filter button { padding: 6px 10px; }
   .type-filter .icon { display: none; } /* so all five fit */
-  .if-form > .seg .icon { display: none; }
+  .if-form .seg .icon { display: none; }
   .selbar { padding: 0 6px; gap: 4px; }
   .card-note .cn-check { top: 7px; right: 7px; width: 17px; height: 17px; }
   .cn-check .icon { width: 10px; height: 10px; }

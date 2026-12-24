@@ -18,7 +18,7 @@ const at = (id) => `users/${UID}/notes/${id}`;
     a: { title: 'Alpha', body: 'alpha text' },
     b: { title: 'Beta', body: 'beta text' },
     future: { title: 'Future', body: 'made by a newer version', colour: 'red', item: { type: 'passport', number: 'P123' } },
-    gift: { title: 'Shop', body: '', item: { type: 'gift', code: 'CODE-12345', usedAt: Date.now() } },
+    gift: { title: 'Shop', body: '', item: { type: 'gift', colour: 'blue', code: 'CODE-12345', usedAt: Date.now() } },
   };
   for (const [id, p] of Object.entries(notes)) seed.push([at(id), { ...(await seal(id, p)), createdAt: t, updatedAt: t }]);
 
@@ -65,6 +65,12 @@ const at = (id) => `users/${UID}/notes/${id}`;
   check('text not saved yet: warning', await warns());
   await sleep(1200); await close();
   await p.evaluate(() => { window.__hang = false; });
+
+  // ----- a new field inside a known item -----
+  await p.click('[data-id="gift"]'); await sleep(400); await p.click('#item-pin'); await sleep(300);
+  await p.click('#item-edit'); await sleep(200); await p.type('[data-f=title]', '!'); await p.click('#item-save'); await sleep(300); await close();
+  const g = await stored('gift');
+  check('item fields this version does not know survive an edit', g.item.colour === 'blue' && g.title === 'Shop!' && g.item.code === 'CODE-12345', JSON.stringify(g));
 
   // ----- texts that change with time -----
   check('used just now', /Used just now/.test(await card('gift')));
