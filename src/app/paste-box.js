@@ -3,8 +3,9 @@
 // Its state is form.paste = { text, picture }, in memory only; the text itself is never saved.
 
 import { digits, formatNumber } from '../items.js';
-import { asField, hideValues, parseShared, pieces } from '../parse.js';
+import { asField, hideValues, parseShared, pieces, splitExpiry } from '../parse.js';
 import { h, toast } from '../util.js';
+import { icon } from '../icons.js';
 
 /** What a piece can be, per type: [field, label]. */
 const TARGETS = {
@@ -62,7 +63,14 @@ export function pasteBox(form, redraw) {
   const assign = (name, label) => {
     const text = [...on].map((i) => all[i]).join(' ');
     const value = asField(name, text);
-    if (!value) { toast(`That doesn't look like ${/^[aeiou]/i.test(label) ? 'an' : 'a'} ${label.toLowerCase()}.`, 'error'); return; }
+    const both = !value && (name === 'expiry' || name === 'cvv') && splitExpiry(text); // "12/39737" is both
+    if (both) {
+      Object.assign(form.values, both);
+      form.values.body = hideValues(form.values.body, [text]);
+      redraw();
+      return;
+    }
+    if (!value) { toast(`That doesn't fit “${label}”.`, 'error'); return; }
     form.values[name] = show(name, value);
     // shared text is also in the notes: take the secret out there
     if (SECRET.has(name)) form.values.body = hideValues(form.values.body, [text, ...[...on].map((i) => all[i])]);
@@ -93,6 +101,8 @@ export function pasteBox(form, redraw) {
 
 /** Which field already holds this piece, if any. */
 function usedAs(form, text) {
+  const both = form.type === 'card' && splitExpiry(text);
+  if (both && both.expiry === form.values.expiry && both.cvv === form.values.cvv) return 'Expires + CVV';
   const hit = TARGETS[form.type].find(([name]) => {
     const now = form.values[name];
     if (!now) return false;
@@ -104,7 +114,7 @@ function usedAs(form, text) {
 }
 
 function input(form, redraw) {
-  const box = h('textarea', { rows: '2', maxlength: '5000', spellcheck: 'false', autocomplete: 'off', autocapitalize: 'off', dataset: { f: 'paste' }, placeholder: 'Paste the message or card details here' });
+  const box = h('textarea', { id: 'item-paste', rows: '2', maxlength: '5000', spellcheck: 'false', autocomplete: 'off', autocapitalize: 'off', dataset: { f: 'paste' }, placeholder: 'Paste the message or card details here' });
   let length = 0;
   const go = () => {
     const text = box.value.trim();
@@ -117,7 +127,22 @@ function input(form, redraw) {
     length = box.value.length;
   });
   box.addEventListener('change', go); // typed
-  return h('label', { class: 'field' }, 'Paste to fill in', box);
+  const fromClipboard = async () => {
+    let text = '';
+    try { text = (await navigator.clipboard.readText()).trim(); } catch {
+      toast('No access to the clipboard. Allow it for this site, or long-press the box and paste.', 'error', 6000);
+      return;
+    }
+    if (text.length < 4) { toast('The clipboard has no text to paste.'); return; }
+    if (!box.isConnected) return; // closed or locked meanwhile
+    box.value = text.slice(0, 5000);
+    go();
+  };
+  return h('div', { class: 'field' },
+    h('div', { class: 'if-pastehead' },
+      h('label', { for: 'item-paste' }, 'Paste to fill in'),
+      navigator.clipboard?.readText ? h('button', { type: 'button', class: 'btn ghost', id: 'item-paste-btn', onclick: fromClipboard }, icon('paste'), 'Paste') : null),
+    box);
 }
 
 /** A shared picture, to read the details from. Drawn on a canvas; never saved. */

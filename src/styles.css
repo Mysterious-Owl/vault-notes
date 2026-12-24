@@ -694,6 +694,8 @@ input:focus, select:focus { outline: none; border-color: var(--accent); box-shad
 
 .item-dialog { width: min(480px, calc(100vw - 32px)); }
 .item-head { display: flex; align-items: center; justify-content: space-between; padding: 14px 14px 6px 20px; }
+#item-type { display: inline-flex; align-items: center; gap: 9px; padding: 4px 0; font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+#item-type .icon { width: 18px; height: 18px; color: var(--accent); }
 .item-body { padding: 8px 20px 20px; }
 .item-dialog .plastic { min-height: 170px; padding: 18px 20px; }
 .item-dialog .pl-title { font-size: 1.2rem; }
@@ -745,6 +747,7 @@ input:focus, select:focus { outline: none; border-color: var(--accent); box-shad
 .if-hint { margin: 0; font-size: 0.82rem; font-weight: 500; color: var(--muted); }
 .if-use { display: flex; flex-wrap: wrap; gap: 6px; }
 .if-target { min-height: 38px; padding: 4px 13px; font-size: 0.88rem; font-weight: 600; color: var(--accent); background: none; border: 1px solid var(--accent); border-radius: 99px; cursor: pointer; }
+.if-pastehead { display: flex; align-items: center; justify-content: space-between; }
 .if-again { align-self: flex-start; }
 .if-picture { display: block; width: 100%; height: auto; max-height: 45dvh; object-fit: contain; border-radius: 8px; }
 
@@ -826,7 +829,6 @@ input:focus, select:focus { outline: none; border-color: var(--accent); box-shad
   .type-filter { gap: 6px; }
   .type-filter button { padding: 6px 10px; }
   .type-filter .icon { display: none; } /* so all five fit */
-  .if-form .seg .icon { display: none; }
   .selbar { padding: 0 6px; gap: 2px; }
   .selbar .icon-btn { width: 38px; }
   .selbar-actions { gap: 0; }

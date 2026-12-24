@@ -4,7 +4,6 @@
 
 import { BANK_NAMES, NETWORKS, SOURCE_NAMES, cardName, cardNetwork, cleanItem, digits, formatNumber, generatePassword, itemHasData, luhnOk, network, networkTypes, wrongType } from '../items.js';
 import { h, strength } from '../util.js';
-import { icon } from '../icons.js';
 import { pasteBox } from './paste-box.js';
 import { S } from './state.js';
 
@@ -56,7 +55,6 @@ function savedCards() {
   return [...S.notes.values()].filter((n) => !n.broken && n.item?.type === 'card').map(cardName).sort((a, b) => a.localeCompare(b));
 }
 
-const TYPES = [['card', 'Card', 'card'], ['gift', 'Gift card', 'gift'], ['login', 'Password', 'key']];
 const KINDS = [['credit', 'Credit'], ['debit', 'Debit']];
 const CREDIT_ONLY = new Set(['billDay', 'dueDay']); // debit cards have no bill
 
@@ -80,13 +78,12 @@ export const isFilled = ({ title, body, item }) => !!(title || body.trim() || it
 
 /**
  * Build the form's elements; typing updates `form.values`.
- * @param {{typeSwitch: boolean, onType: (type)=>void, onKind: (kind)=>void, onSubmit: ()=>void, onPaste: ()=>void}} opts
+ * @param {{canPaste: boolean, onKind: (kind)=>void, onSubmit: ()=>void, onPaste: ()=>void}} opts
  */
-export function buildForm(form, { typeSwitch, onType, onKind, onSubmit, onPaste }) {
+export function buildForm(form, { canPaste, onKind, onSubmit, onPaste }) {
   const fields = FIELDS[form.type].filter(([name]) => form.kind === 'credit' || !CREDIT_ONLY.has(name));
   return h('div', { class: 'if-form' },
-    typeSwitch ? segmented('Save as', TYPES, form.type, onType) : null,
-    typeSwitch ? pasteBox(form, onPaste) : null,
+    canPaste ? pasteBox(form, onPaste) : null,
     ...fields.map((f) => (f[0] === 'kind'
       ? h('div', { class: 'field half' }, 'Type', segmented('Type', KINDS, form.kind, onKind))
       : field(form.values, f, onSubmit))),
@@ -94,9 +91,9 @@ export function buildForm(form, { typeSwitch, onType, onKind, onSubmit, onPaste 
 }
 
 function segmented(label, options, value, onPick) {
-  return h('div', { class: 'seg', role: 'group', 'aria-label': label }, ...options.map(([v, text, ic]) => h('button', {
+  return h('div', { class: 'seg', role: 'group', 'aria-label': label }, ...options.map(([v, text]) => h('button', {
     type: 'button', class: v === value ? 'on' : null, 'aria-pressed': String(v === value), dataset: { value: v }, onclick: () => onPick(v),
-  }, ic ? icon(ic) : null, text)));
+  }, text)));
 }
 
 function notesBox(values) {

@@ -23,7 +23,7 @@ const PASS = 'violet tractor ocean pencil 42';
 
   const card = (t) => { const { suggest, card: { item: i } } = parseShared(t); return [suggest, i.number, i.expiry, i.cvv].join(); };
   const want = 'card,4111111111111111,12/39,737';
-  for (const t of ['4111 1111\n1111 1111\n12/39 737', '4111111111111111|12|2039|737', '41111111111111111239737', '4111111111111111 1239 737', '4111-1111-1111-1111, 12/39, 737', 'HDFC BANK\n4111 1111 1111 1111\nVALID THRU 12/39\nT GUPTA\nCVV 737']) check(`card written as ${JSON.stringify(t)}`, card(t) === want, card(t));
+  for (const t of ['4111 1111\n1111 1111\n12/39 737', '4111111111111111|12|2039|737', '41111111111111111239737', '4111111111111111 1239 737', '4111-1111-1111-1111, 12/39, 737', '4111 1111 1111 1111 12/39737', '4111 1111 1111 1111 1239737', '4111111111111111 12/2039737', '4111111111111111 12/39 737 ', 'HDFC BANK\n4111 1111 1111 1111\nVALID THRU 12/39\nT GUPTA\nCVV 737']) check(`card written as ${JSON.stringify(t)}`, card(t) === want, card(t));
   const gift = (t) => { const { suggest, gift: { title, item: i } } = parseShared(t); return [suggest, title, i.code, i.pin, i.amount, i.source].join('|'); };
   for (const [t, w] of [
     ['6001220456781234 482913', 'gift||6001220456781234|482913||'],
@@ -33,7 +33,7 @@ const PASS = 'violet tractor ocean pencil 42';
     ['Your Uber voucher code is UBR7X9K2M4Q8 worth INR 250. https://uber.com/r?c=ZZZZ9999', 'gift|Uber|UBR7X9K2M4Q8||₹250|'],
     ['Amazon Pay e-gift card of ₹1,000 from CRED: ABCD-EFGH12-JKLM', 'gift|Amazon Pay|ABCD-EFGH12-JKLM||₹1,000|CRED'],
   ]) check(`gift card written as ${JSON.stringify(t)}`, gift(t) === w, gift(t));
-  check('nothing secret stays in the notes when glued together', !/737|4111/.test(parseShared('41111111111111111239737').card.body));
+  check('nothing secret stays in the notes when glued together', ['41111111111111111239737', '4111 1111 1111 1111 12/39737', '4111 1111 1111 1111 1239737'].every((t) => !/737|4111/.test(parseShared(t).card.body)));
   check('order and OTP messages are notes', ['Your Amazon order 402-1234567-1234567 will arrive before 5 Jan 2027', 'OTP is 482913 for txn 1234567890123456. Do not share.'].every((t) => parseShared(t).suggest === 'note'));
 
   // Android opens the app with a POST to /share; a form on another page does the same here.

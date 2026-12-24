@@ -5,7 +5,8 @@
 import { doc } from 'firebase/firestore';
 import { itemLabel, markUsed, setUsedWhere, usedWhere } from '../items.js';
 import { parseNote } from '../parse.js';
-import { $, toast } from '../util.js';
+import { $, h, toast } from '../util.js';
+import { icon } from '../icons.js';
 import { S, search } from './state.js';
 import { showPinned } from './ui.js';
 import { notesCol } from './auth.js';
@@ -59,17 +60,26 @@ function renderView() {
 
 const TYPE_NAMES = { card: 'card', gift: 'gift card', login: 'password' };
 
+/** Tapping the heading of a new item: card → gift card → password → card. */
+function nextType() {
+  const { form, convert } = cur;
+  const types = Object.keys(TYPE_NAMES);
+  const type = types[(types.indexOf(form.type) + 1) % types.length];
+  if (convert) cur.form = { ...toForm(type, convert[type]), paste: form.paste }; // what was found in the note for this type
+  else { form.type = type; fillEmpty(form); }
+  renderForm();
+}
+
 function renderForm({ focus = false } = {}) {
   const { form, convert, isNew } = cur;
-  $('#item-heading').textContent = `${convert ? 'Convert to' : isNew ? 'New' : 'Edit'} ${TYPE_NAMES[form.type]}`;
+  const heading = `${convert ? 'Convert to' : isNew ? 'New' : 'Edit'} ${TYPE_NAMES[form.type]}`;
+  const onHeading = document.activeElement?.id === 'item-type';
+  $('#item-heading').replaceChildren(isNew
+    ? h('button', { type: 'button', id: 'item-type', title: 'Tap to change: card, gift card, password', onclick: nextType }, heading, icon('swap')) : heading);
+  if (onHeading) $('#item-type')?.focus();
   $('#item-discard').lastChild.textContent = isNew && !convert ? 'Discard' : 'Cancel';
   $('#item-body').replaceChildren(buildForm(form, {
-    typeSwitch: isNew,
-    onType: (type) => {
-      if (convert) cur.form = { ...toForm(type, convert[type]), paste: form.paste }; // what was found in the note for this type
-      else { form.type = type; fillEmpty(form); }
-      renderForm({ focus: !convert });
-    },
+    canPaste: isNew,
     onKind: (kind) => { form.kind = kind; renderForm(); },
     onSubmit: done,
     onPaste: () => renderForm(),

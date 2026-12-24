@@ -74,13 +74,13 @@ const EXP_WORDS = `^${GAP}(?:(?:exp\\w*|valid\\w*|thru|till|upto|date)${GAP})*`;
 function cardExtras(src, card) {
   const year = (yy) => +yy >= 15 && +yy <= 70;
   const rest = card ? src.slice(card.end) : '';
-  let exp = null; // { value, raw, end } (end: position in `rest`, or -1)
-  let m = [...src.matchAll(/(?<![\d/-])(0?[1-9]|1[0-2])\s?[/-]\s?(?:20)?(\d\d)(?![\d/-])/g)].find((x) => year(x[2]));
-  if (m) exp = { value: `${m[1].padStart(2, '0')}/${m[2]}`, raw: m[0], end: card ? m.index + m[0].length - card.end : -1 };
+  let exp = null; // { value, raw, end, cvv } (end: position in `rest`, or -1; cvv: stuck to the expiry, "12/39737")
+  let m = [...src.matchAll(/(?<![\d/-])(0?[1-9]|1[0-2])\s?[/-]\s?(?:20)?(\d\d)(\d{3,4})?(?![\d/-])/g)].find((x) => year(x[2]));
+  if (m) exp = { value: `${m[1].padStart(2, '0')}/${m[2]}`, raw: m[3] ? m[0].slice(0, -m[3].length) : m[0], end: card ? m.index + m[0].length - (m[3] || '').length - card.end : -1, cvv: m[3] };
   else if ((m = rest.match(new RegExp(`${EXP_WORDS}((0[1-9]|1[0-2])(?:\\s*[|.,\\s]\\s*)?(?:20)?(\\d\\d))(?=\\D|$|\\d{3,4}(?!\\d))`, 'i'))) && year(m[3])) {
     exp = { value: `${m[2]}/${m[3]}`, raw: m[1], end: m[0].length };
   }
-  const cvv = src.match(/\b(?:cvv2?|cvc2?|csc)\b\D{0,5}(\d{3,4})\b/i)?.[1]
+  const cvv = src.match(/\b(?:cvv2?|cvc2?|csc)\b\D{0,5}(\d{3,4})\b/i)?.[1] || exp?.cvv
     || (exp?.end > 0 && rest.slice(exp.end).match(new RegExp(`^${GAP}(\\d{3,4})(?![\\d,/-])`))?.[1])
     || (exp && rest.match(new RegExp(`^${GAP}(\\d{3})(?![\\d,/-])`))?.[1])
     || rest.match(/^[ \t]*(\d{3})[ \t]*$/m)?.[1] || '';
@@ -194,7 +194,7 @@ export function parseShared(text) {
     },
     card: {
       title: '',
-      body: hideValues(full, [...runs(card?.value), ...runs(cvv), card?.raw, cvv, cardPin]),
+      body: hideValues(full, [...runs(card?.value), ...runs(cvv), exp?.cvv && exp.raw + exp.cvv, card?.raw, cvv, cardPin]),
       item: cleanItem({
         type: 'card', kind: /\bdebit\b/i.test(src) ? 'debit' : 'credit', bank, number: card?.value || '', cvv, pin: cardPin, name,
         networkType: tier ? networkTypes(net).find((t) => t.toLowerCase() === tier.toLowerCase()) : '',
@@ -250,6 +250,12 @@ function words(s, type) {
     return parts.flatMap((p) => (/^\D{0,4}\d{1,3}(,\d{2,3})+(\.\d+)?\D?$/.test(p) || LINK.test(p) ? [p] : p.split(',')))
       .map((p) => p.replace(/^[("'“*:=.!–-]+|[)"'”*:=.!?–-]+$/g, ''));
   }).filter((w) => /[\p{L}\p{N}]/u.test(w) || (type === 'login' && w.length > 3));
+}
+
+/** Expiry and CVV stuck together ("12/39737", "1239737") → { expiry, cvv }, or null. */
+export function splitExpiry(text) {
+  const m = text.trim().match(/^(0[1-9]|1[0-2]|[1-9](?=\s?[/|.-]))\s?[/|. -]?\s?(?:20)?(\d\d)[\s|,-]?(\d{3,4})$/);
+  return m && { expiry: `${m[1].padStart(2, '0')}/${m[2]}`, cvv: m[3] };
 }
 
 /** Tapped text → the value for a form field, or '' if it can't be one. */

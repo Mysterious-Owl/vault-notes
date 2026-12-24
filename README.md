@@ -89,7 +89,8 @@ The home page shows all notes as cards (Pinned first, then Others). Grid / list 
 Add one with the **card button** above **+** (or **+** while *Cards*, *Gift cards* or *Passwords* is showing).
 The buttons at the top of the home page show everything or only one kind.
 
-- **Paste to fill in**: paste a message or card details at the top of the form. The app works out what it is
+- Tap the heading of a new one (*New card*) to change it to a gift card or a password.
+- **Paste to fill in**: paste a message or card details at the top of the form, or tap **Paste** there. The app works out what it is
   (card, gift card or password) and fills in the fields, also when the number is split over two lines or the number,
   expiry and CVV are stuck together. The text is then shown in pieces: tap one or more, then tap what they are, to
   correct a field. The pasted text itself isn't saved.
@@ -110,7 +111,7 @@ The buttons at the top of the home page show everything or only one kind.
   works without showing them, and the clipboard clears after 30 s. Browsers only allow that while the
   app is in front, so if you've switched apps it clears when you come back.
 - **Convert an existing note**: open it and tap the card icon in its footer. The form is filled in with
-  what was recognised (switch between card, gift card and password at the top); check it and tap **Save**. Tags,
+  what was recognised (tap the heading to switch between card, gift card and password); check it and tap **Save**. Tags,
   pin and creation date are kept, and **Undo** turns it back. Until you save, the note is unchanged.
   Only the first card in a note is picked up; the rest of the text stays in the card's notes.
 - Leaving the form saves it, like a note; **Discard** / **Cancel** doesn't.
@@ -198,7 +199,7 @@ encryption, which the vault doesn't use. What matters is a long, random passphra
 - **Hosting headers**: strict CSP (`script-src 'self'`, no inline code, connections only to Firebase,
   `worker-src 'self'`, Trusted Types limited to the two named policies the app uses), HSTS preload,
   no framing, no referrer, COOP/CORP/COEP (cross-origin isolation), and a
-  Permissions-Policy that disables everything except WebAuthn (for fingerprint unlock).
+  Permissions-Policy that disables everything except WebAuthn (for fingerprint unlock) and reading the clipboard (only when you tap **Paste**; the browser asks first).
 - **App**: no `innerHTML` anywhere (the Markdown is rendered to DOM nodes), session-only login
   (except devices with fingerprint unlock or offline access), memory-only Firestore cache (unless offline access is on: then encrypted documents only), spellcheck off (cloud
   spellcheckers can't see notes), auto-lock, clipboard auto-clear, search in a time-limited worker,

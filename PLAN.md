@@ -86,7 +86,7 @@ DEK ──AES-256-GCM wrap with device KEK──► stored in that device's loca
 - HSTS with preload (Firebase Hosting caps `max-age` at 1 year), `X-Content-Type-Options: nosniff`,
   `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, COOP/CORP same-origin + COEP `require-corp`
   (cross-origin isolated: a separate process, no cross-origin embeds), and a
-  locked-down `Permissions-Policy` (everything off except WebAuthn for this site).
+  locked-down `Permissions-Policy` (everything off except WebAuthn and, for the Paste button, clipboard reading).
 - The Firebase SDK is **bundled and self-hosted**, so no third-party scripts load at runtime.
 - `index.html` is never cached. Hashed assets (`/assets/`) are immutable. The search worker lives in
   `/worker/` with `no-cache`: under COEP a worker must carry the *current* headers, so a cached

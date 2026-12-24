@@ -15,6 +15,7 @@ const PASS = 'violet tractor ocean pencil 42';
     // record what is copied (reading the real clipboard is blocked by the app's own headers)
     window.__copied = [];
     window.__shared = [];
+    navigator.clipboard.readText = async () => { if (window.__clip === undefined) throw new DOMException('denied', 'NotAllowedError'); return window.__clip; };
     navigator.share = async ({ text }) => { if (window.__noShare) throw new DOMException('closed', 'AbortError'); window.__shared.push(text); };
     navigator.clipboard.writeText = async (t) => { if (window.__noFocus) throw new DOMException('not focused', 'NotAllowedError'); window.__copied.push(t); };
   });
@@ -284,6 +285,19 @@ const PASS = 'violet tractor ocean pencil 42';
   await paste('4111 1111\n1111 1111\n12/39 737'); v = await vals();
   check('paste: card number on two lines, expiry and CVV', v.number === '4111 1111 1111 1111' && v.expiry === '12/39' && v.cvv === '737', JSON.stringify(v));
   await m.screenshot({ path: out('items-paste-card.png') });
+  await m.tap('.if-again'); await sleep(100);
+  await m.tap('#item-paste-btn'); await sleep(100);
+  check('Paste button: says so when the clipboard is not allowed', /No access to the clipboard/.test(await text('#toasts')) && (await m.$('.if-piece')) === null);
+  await m.evaluate(() => { window.__clip = '5555 5555 5555 4444 11/38246'; });
+  await m.screenshot({ path: out('items-paste-button.png') });
+  await m.tap('#item-paste-btn'); await sleep(200); v = await vals();
+  check('Paste button: expiry and CVV stuck together', v.number === '5555 5555 5555 4444' && v.expiry === '11/38' && v.cvv === '246', JSON.stringify(v));
+  check('clipboard reading is allowed for this site only', (await m.evaluate(() => document.featurePolicy.getAllowlistForFeature('clipboard-read').join())) === BASE);
+  await m.tap('.if-again'); await sleep(100);
+  await paste('ref 1040555 or 0940.777'); await piece('1040555'); await m.tap('[data-use=cvv]'); await sleep(100); v = await vals();
+  check('tapping a stuck-together piece fills in both', v.expiry === '10/40' && v.cvv === '555' && (await m.$$eval('.if-piece.used small', (e) => e.map((x) => x.textContent).join())) === 'Expires + CVV', JSON.stringify(v));
+  await m.tap('#item-type'); await sleep(100);
+  check('tapping the heading changes the type', (await text('#item-heading')) === 'New gift card' && (await m.$('#item-body .seg')) === null);
   await m.tap('#item-discard'); await sleep(300);
   check('paste: Discard saves nothing', (await m.$$('.card-note')).length === 4 && (await text('#item-body')) === '');
 
@@ -302,7 +316,8 @@ const PASS = 'violet tractor ocean pencil 42';
   const noteText = () => m.$eval(`.card-note[data-id="${noteId}"]`, (c) => c.textContent);
   check('convert: leaving without Save keeps the note', !(await isOpen()) && /limit 2 lakh/.test(await noteText()));
   await openCard('ICICI'); await m.tap('#btn-convert'); await sleep(300);
-  await m.tap('#item-body .seg [data-value=gift]'); await sleep(100); await m.tap('#item-body .seg [data-value=card]'); await sleep(100);
+  const kinds = []; for (let i = 0; i < 3; i++) { await m.tap('#item-type'); await sleep(100); kinds.push(await text('#item-heading')); }
+  check('convert: tapping the heading changes the type', kinds.join() === 'Convert to gift card,Convert to password,Convert to card', kinds.join());
   await m.tap('#item-save'); await sleep(500);
   check('convert: same note is now a card', /•••• 4444/.test(await noteText()) && (await m.$$('.card-note')).length === 5, await noteText());
   await m.$$eval('.toast-action', (a) => a.at(-1).click()); await sleep(400);
