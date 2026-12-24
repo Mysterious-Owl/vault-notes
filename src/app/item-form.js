@@ -1,10 +1,11 @@
 // Vault Notes — The form for cards, gift cards and passwords. It works on a plain `form` object
-// { type, kind, values }: `values` holds each field's text by name, also of the other types, so
-// switching type keeps what was typed.
+// { type, kind, values, paste }: `values` holds each field's text by name, also of the other types, so
+// switching type keeps what was typed. `paste` is the text it was filled in from (see paste-box.js).
 
-import { BANK_NAMES, NETWORKS, cardNetwork, cleanItem, digits, formatNumber, generatePassword, itemHasData, luhnOk, network, networkTypes, wrongType } from '../items.js';
+import { BANK_NAMES, NETWORKS, SOURCE_NAMES, cardNetwork, cleanItem, digits, formatNumber, generatePassword, itemHasData, luhnOk, network, networkTypes, wrongType } from '../items.js';
 import { h, strength } from '../util.js';
 import { icon } from '../icons.js';
+import { pasteBox } from './paste-box.js';
 
 const TEXT = { type: 'text', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false' };
 const WORDS = { ...TEXT, autocapitalize: 'words', maxlength: '200' };
@@ -36,7 +37,8 @@ const FIELDS = {
     ['code', 'Gift card code or number', { ...TEXT, maxlength: '80' }],
     ['pin', 'PIN', { ...TEXT, maxlength: '20', placeholder: 'Optional' }, 'half'],
     ['amount', 'Balance', { ...TEXT, maxlength: '30', placeholder: 'e.g. ₹500' }, 'half'],
-    ['giftExpiry', 'Valid until', { type: 'date', autocomplete: 'off' }],
+    ['giftExpiry', 'Valid until', { type: 'date', autocomplete: 'off' }, 'half'],
+    ['source', 'Source', { ...WORDS, maxlength: '60', placeholder: 'e.g. CRED', suggest: SOURCE_NAMES }, 'half'],
   ],
   login: [
     ['title', 'Site or app', { ...WORDS, placeholder: 'e.g. GitHub' }],
@@ -69,12 +71,13 @@ export const isFilled = ({ title, body, item }) => !!(title || body.trim() || it
 
 /**
  * Build the form's elements; typing updates `form.values`.
- * @param {{typeSwitch: boolean, onType: (type)=>void, onKind: (kind)=>void, onSubmit: ()=>void}} opts
+ * @param {{typeSwitch: boolean, onType: (type)=>void, onKind: (kind)=>void, onSubmit: ()=>void, onPaste: ()=>void}} opts
  */
-export function buildForm(form, { typeSwitch, onType, onKind, onSubmit }) {
+export function buildForm(form, { typeSwitch, onType, onKind, onSubmit, onPaste }) {
   const fields = FIELDS[form.type].filter(([name]) => form.kind === 'credit' || !CREDIT_ONLY.has(name));
   return h('div', { class: 'if-form' },
     typeSwitch ? segmented('Save as', TYPES, form.type, onType) : null,
+    typeSwitch ? pasteBox(form, onPaste) : null,
     ...fields.map((f) => (f[0] === 'kind'
       ? h('div', { class: 'field half' }, 'Type', segmented('Type', KINDS, form.kind, onKind))
       : field(form.values, f, onSubmit))),

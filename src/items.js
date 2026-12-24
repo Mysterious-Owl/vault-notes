@@ -3,7 +3,9 @@
 //   card: { type:'card', kind:'credit'|'debit', bank, network ('' = from the number), networkType, number,
 //           name, expiry:'MM/YY', cvv, pin, billDay, dueDay: '1'…'31' (day of the month, credit cards only) }
 //   login: { type:'login', username, password, url }
-//   gift: { type:'gift', code, pin, amount, expiry:'YYYY-MM-DD', usedAt: epoch ms | 0 }
+//   gift: { type:'gift', code, pin, amount, expiry:'YYYY-MM-DD', source, usedAt: epoch ms | 0,
+//           log: [{ at: epoch ms, type:'used'|'unused', where? }] }
+// Recognising them in free text is in parse.js.
 
 import { isoDay } from './dates.js';
 
@@ -30,11 +32,15 @@ const TYPES = {
       ['Bill date', ordinal(it.billDay)], ['Due date', ordinal(it.dueDay)]],
   },
   gift: {
-    fields: { code: 80, pin: 20, amount: 30, expiry: 10 },
-    clean: (out, raw) => { out.usedAt = Number.isFinite(raw.usedAt) && raw.usedAt > 0 ? raw.usedAt : 0; },
+    fields: { code: 80, pin: 20, amount: 30, expiry: 10, source: 60 },
+    clean: (out, raw) => {
+      out.usedAt = Number.isFinite(raw.usedAt) && raw.usedAt > 0 ? raw.usedAt : 0;
+      out.log = cleanLog(raw.log);
+    },
     label: () => 'Gift card',
-    search: (it) => [it.amount, it.usedAt ? 'used' : ''],
-    rows: (it) => [['Code', it.code], ['PIN', it.pin], ['Balance', it.amount], ['Expires', it.expiry], ['Used', it.usedAt ? isoDay(new Date(it.usedAt)) : '']],
+    search: (it) => [it.amount, it.source, it.usedAt ? 'used' : '', usedWhere(it)],
+    rows: (it) => [['Code', it.code], ['PIN', it.pin], ['Balance', it.amount], ['Expires', it.expiry], ['Source', it.source],
+      ['Used', it.usedAt ? isoDay(new Date(it.usedAt)) : ''], ['Used at', usedWhere(it)]],
   },
   login: {
     fields: { username: 200, password: 500, url: 500 },
@@ -60,6 +66,25 @@ export const itemLabel = (item) => TYPES[item.type].label(item);
 export const itemSearchText = (item) => [itemLabel(item), ...TYPES[item.type].search(item)].filter(Boolean).join('\n');
 export const itemRows = (item) => [['Type', itemLabel(item)], ...TYPES[item.type].rows(item)].filter(([, v]) => v);
 export const digits = (s) => String(s).replace(/\D/g, '');
+
+// ---------- a gift card's history ----------
+const cleanLog = (log) => (Array.isArray(log) ? log : [])
+  .filter((e) => Number.isFinite(e?.at) && (e.type === 'used' || e.type === 'unused'))
+  .slice(-50)
+  .map((e) => ({ at: e.at, type: e.type, ...(typeof e.where === 'string' && e.where ? { where: e.where.slice(0, 120) } : {}) }));
+
+const isCurrentUse = (item) => (e) => e.type === 'used' && e.at === item.usedAt;
+
+/** The log, with the current use added if it's missing (marked by a version without a log). */
+export const usageLog = (item) => (item.usedAt && !item.log.some(isCurrentUse(item)) ? [...item.log, { at: item.usedAt, type: 'used' }] : item.log);
+
+export const usedWhere = (item) => (item.usedAt && item.log.find(isCurrentUse(item))?.where) || '';
+
+export function markUsed(item, used, now = Date.now()) {
+  return { ...item, usedAt: used ? now : 0, log: cleanLog([...usageLog(item), { at: now, type: used ? 'used' : 'unused' }]) };
+}
+
+export const setUsedWhere = (item, where) => ({ ...item, log: cleanLog(usageLog(item).map((e) => (isCurrentUse(item)(e) ? { ...e, where: where.trim() } : e))) });
 
 // ---------- card numbers ----------
 export function network(number) {
@@ -173,103 +198,6 @@ export function generatePassword(length = 20) {
   }
 }
 
-// ---------- free text (shared, or a note) → suggested item ----------
+// ---------- suggestions while typing ----------
 export const BANK_NAMES = ['HDFC Bank', 'ICICI Bank', 'SBI', 'Axis Bank', 'Kotak', 'IndusInd Bank', 'Yes Bank', 'IDFC First Bank', 'RBL Bank', 'Federal Bank', 'AU Bank', 'Bank of Baroda', 'PNB', 'Canara Bank', 'Union Bank', 'HSBC', 'Standard Chartered', 'American Express', 'OneCard'];
-const BANKS = /\b(HDFC|ICICI|SBI|Axis|Kotak|IndusInd|Yes Bank|IDFC(?: First)?|RBL|Federal|AU Bank|BOB|PNB|Canara|HSBC|Citi(?:bank)?|Standard Chartered|American Express|Amex|Chase|Capital One|Barclays|Revolut|Wise|OneCard)\b/i;
-const STORES = /\b(Amazon(?: Pay)?|Flipkart|Myntra|Ajio|Nykaa|Swiggy|Zomato|BigBasket|Blinkit|Uber|Ola|MakeMyTrip|BookMyShow|Croma|Decathlon|IKEA|Lifestyle|Shoppers Stop|Westside|Pantaloons|Tanishq|Starbucks|Domino'?s|Google Play|Apple|Netflix|Spotify|Steam|PlayStation|Xbox|Walmart|Target|eBay|Best Buy|Nike|Adidas|H&M|Zara|Sephora|Airbnb)\b/i;
-const GIFT = /gift\s*-?\s*(card|voucher)|e-?\s?gift|voucher|coupon|redeem/i;
-const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
-
-function findDate(text) {
-  const at = text.search(/\b(valid|expir|exp\b|use by|before)/i);
-  if (at < 0) return '';
-  const s = text.slice(at, at + 70);
-  const iso = (y, m, d) => {
-    const dt = new Date(+y, +m - 1, +d);
-    return dt.getMonth() === +m - 1 && dt.getDate() === +d ? `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}` : '';
-  };
-  let m;
-  if ((m = s.match(/\b(20\d\d)-(\d{1,2})-(\d{1,2})\b/))) return iso(m[1], m[2], m[3]);
-  if ((m = s.match(/\b(\d{1,2})[/.-](\d{1,2})[/.-](20\d\d)\b/))) {
-    const monthFirst = +m[2] > 12 || (+m[1] <= 12 && globalThis.navigator?.language === 'en-US');
-    return monthFirst ? iso(m[3], m[1], m[2]) : iso(m[3], m[2], m[1]);
-  }
-  const month = (x) => MONTHS.indexOf(x.slice(0, 3).toLowerCase()) + 1;
-  if ((m = s.match(/\b(\d{1,2})(?:st|nd|rd|th)?[\s-]+([a-z]{3,9})[\s,-]+(20\d\d)\b/i)) && month(m[2])) return iso(m[3], month(m[2]), m[1]);
-  if ((m = s.match(/\b([a-z]{3,9})\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(20\d\d)\b/i)) && month(m[1])) return iso(m[3], month(m[1]), m[2]);
-  return '';
-}
-
-function findCode(text) {
-  // "Code: ABCD-1234", "voucher no. 6006 4912 …": the first labelled value that looks like a code
-  const labelled = /\b(?:code|number|no\.?|voucher|card|id)(?=\s*(?:is\b)?\s*[:#=-]?\s*((?:\d{4}[ -]){2,}\d{1,7}|[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*))/gi;
-  for (const m of text.matchAll(labelled)) if (m[1].length >= 5 && /\d/.test(m[1])) return m[1];
-  for (const m of text.matchAll(/\b(?:code|voucher)\s*(?:is\b)?\s*[:#=]\s*([A-Z]{5,})\b/g)) return m[1];
-  // otherwise a long mix of capitals and digits
-  for (const [t] of text.matchAll(/\b[A-Z0-9]{3,}(?:-[A-Z0-9]{3,})*\b/g)) if (t.length >= 8 && /\d/.test(t) && /[A-Z]/.test(t)) return t;
-  return '';
-}
-
-/**
- * Text shared from another app → what it looks like and the fields found in it.
- * `body` is the text with the secret values taken out (they are in the fields).
- */
-export function parseShared(text) {
-  const full = String(text);
-  const src = full.replace(/\|\||\*\*|`/g, ' '); // look through the app's own ||secret||, **bold** and `code`
-  const cards = [...src.matchAll(/(?<!\d)(?:\d[ -]?){12,18}\d(?!\d)/g)].map((m) => m[0]).filter((x) => luhnOk(x) && network(x));
-  const pin = src.match(/\bpin\b\s*(?:is\b|no\.?|number)?\s*[:#=-]?\s*(\d{3,8})\b/i)?.[1] || '';
-  // whole values only, and never inside a link (a redeem link must keep working)
-  const hide = (values) => full.split(/(https?:\/\/\S+)/).map((part, i) => (i % 2 ? part
-    : values.filter(Boolean).reduce((s, raw) => { const v = raw.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); return s.replace(new RegExp(`(?<![\\w-])(?:\\|\\|\\s*${v}\\s*\\|\\||${v})(?![\\w-])`, 'g'), '••••'); }, part))).join('');
-
-  // Passwords can hold any character, so they are read from the original text (||…|| and `…` unwrapped).
-  const after = (label) => {
-    const m = full.match(new RegExp(`\\b(?:${label})\\s*[:=]\\**[^\\S\\n]*(?:\\|\\|([^|\\n]+?)\\|\\||\`([^\`\\n]+)\`|(\\S+))`, 'i'));
-    return m ? m[1] ?? m[2] ?? m[3] : '';
-  };
-  const password = after('password|passwd|pwd|pass');
-  const url = src.match(/https?:\/\/[^\s<>()]+/)?.[0] || '';
-
-  const amount = src.match(/(?:₹|\brs\.?|\binr\b|\busd\b|\$|€|£)\s*\d[\d,]*(?:\.\d{1,2})?/i)?.[0] || '';
-  const code = findCode(src);
-  const cvv = src.match(/\b(?:cvv2?|cvc2?|csc)\b\D{0,5}(\d{3,4})\b/i)?.[1] || '';
-  const exp = src.match(/(?<![\d/-])(0[1-9]|1[0-2])\s?[/-]\s?(?:20)?(\d\d)(?![\d/-])/);
-  const giftBody = hide([code, pin]);
-  const cardBody = hide([cards[0], cvv, pin]);
-  return {
-    suggest: GIFT.test(src) ? 'gift' : password ? 'login' : cards.length ? 'card' : 'note',
-    login: {
-      title: hostOf(url),
-      body: hide([password]),
-      item: cleanItem({ type: 'login', username: after('user\\s?name|user\\s?id|user|login(?:\\s?id)?|e-?mail'), password, url }),
-    },
-    gift: {
-      title: src.match(STORES)?.[0] || '',
-      body: giftBody,
-      item: cleanItem({ type: 'gift', code, pin, amount: amount.replace(/^(rs\.?|inr)\s*/i, '₹').replace(/\s+/g, ' '), expiry: findDate(src) }),
-    },
-    card: {
-      title: '',
-      body: cardBody,
-      item: cleanItem({
-        type: 'card', bank: src.match(BANKS)?.[0] || '', kind: /\bdebit\b/i.test(src) ? 'debit' : 'credit', number: cards[0] || '', cvv, pin,
-        expiry: exp ? `${exp[1]}/${exp[2]}` : '',
-        name: src.match(/\bname(?: on card)?\s*[:=-]\s*([A-Za-z][A-Za-z .]{2,40})/i)?.[1] || '',
-      }),
-    },
-  };
-}
-
-/**
- * An existing note → prefill for the card form: { suggest, card, gift, login }, each { title, body, item }.
- * The note's own title is kept (with any secret in it taken out, as titles show on the home page).
- */
-export function parseNote({ title, body }) {
-  const p = parseShared(`${title}\n${body}`);
-  const split = (x) => {
-    const at = x.body.indexOf('\n');
-    return { ...x, title: x.body.slice(0, at).trim() || x.title, body: x.body.slice(at + 1) };
-  };
-  return { suggest: p.suggest === 'note' ? 'card' : p.suggest, card: split(p.card), gift: split(p.gift), login: split(p.login) };
-}
+export const SOURCE_NAMES = ['CRED', 'HDFC SmartBuy', 'GyFTR', 'Amazon', 'Flipkart', 'Paytm', 'PhonePe', 'Park+', 'magicpin', 'Gift'];

@@ -136,11 +136,20 @@ const PASS = 'violet tractor ocean pencil 42';
   await openCard('Myntra');
   await m.tap('#item-used'); await sleep(200);
   check('marked as used', /Used/.test(await text('#item-body .pl-badge')) && /not used/.test(await text('#item-used')));
+  check('asks where it was used', (await m.$('#item-where')) !== null);
+  await m.type('#item-where', 'Swiggy order');
   await m.goBack(); await sleep(400);
   check('used gift card goes last', JSON.stringify(await cards()) === '["Amazon","Myntra"]', JSON.stringify(await cards()));
   await m.screenshot({ path: out('items-gifts.png') });
-  await openCard('Myntra'); await m.tap('#item-used'); await sleep(200);
+  await openCard('Myntra');
+  const log = () => m.$$eval('.if-history li', (e) => e.map((x) => x.querySelector('.if-event').firstChild.textContent + (/\d:\d\d/.test(x.querySelector('time').textContent) ? '' : ' NO TIME')).join());
+  check('history: added, used and where', (await log()) === 'Added,Used at Swiggy order', await log());
+  await m.tap('#item-where-edit'); await sleep(100); await m.type('#item-where', ' 12'); await m.tap('#item-where-save'); await sleep(200);
+  check('where can be changed', (await log()) === 'Added,Used at Swiggy order 12', await log());
+  await m.screenshot({ path: out('items-history.png') });
+  await m.tap('#item-used'); await sleep(200);
   check('can be unmarked', (await m.$('#item-body .pl-badge')) === null);
+  check('history keeps the earlier use', (await log()) === 'Added,Used at Swiggy order 12,Marked as not used', await log());
   await m.tap('#item-used'); await sleep(200); await m.goBack(); await sleep(300);
 
   // ----- filter + search -----
@@ -177,6 +186,28 @@ const PASS = 'violet tractor ocean pencil 42';
   await m.type('#form-unlock [name=passphrase]', PASS); await m.keyboard.press('Enter');
   await m.waitForFunction(() => document.querySelectorAll('.card-note').length === 4, { timeout: 20000 });
   check('a half-finished edit was saved on lock', (await cards()).includes('HDFC Regalia Gold'), JSON.stringify(await cards()));
+
+  // ----- paste to fill in -----
+  const paste = async (t) => { await m.$eval(f('paste'), (e, x) => { e.value = x; e.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertFromPaste' })); }, t); await sleep(200); };
+  const piece = async (t) => { const all = await m.$$('.if-piece'); for (const e of all) if ((await e.evaluate((x) => x.lastChild.textContent)) === t) { await e.tap(); return; } throw new Error('no piece ' + t); };
+  await m.tap('#btn-fab-card'); await sleep(300);
+  await paste('Flipkart Gift Card from CRED\nCard Number: 6001 2204 5678 1234\nPIN: 482913\nValue: Rs. 500\nRef 77889900\nValid till 31/12/2037');
+  const vals = () => m.$$eval('#item-body [data-f]', (e) => Object.fromEntries(e.map((x) => [x.dataset.f, x.value])));
+  let v = await vals();
+  check('paste: gift card recognised and filled in', v.title === 'Flipkart' && v.code === '6001 2204 5678 1234' && v.pin === '482913' && v.amount === '₹500' && v.giftExpiry === '2037-12-31' && v.source === 'CRED', JSON.stringify(v));
+  await m.screenshot({ path: out('items-paste.png') });
+  await piece('77889900'); await m.tap('[data-use=pin]'); await sleep(100);
+  check('paste: a tapped piece goes where you say', (await val('pin')) === '77889900');
+  await piece('Gift'); await piece('Card'); await m.tap('[data-use=title]'); await sleep(100);
+  check('paste: several pieces are joined', (await val('title')) === 'Gift Card');
+  await piece('Flipkart'); await m.tap('[data-use=giftExpiry]'); await sleep(100);
+  check('paste: a piece that does not fit is refused', (await val('giftExpiry')) === '2037-12-31');
+  await m.tap('.if-again'); await sleep(100);
+  await paste('4111 1111\n1111 1111\n12/39 737'); v = await vals();
+  check('paste: card number on two lines, expiry and CVV', v.number === '4111 1111 1111 1111' && v.expiry === '12/39' && v.cvv === '737', JSON.stringify(v));
+  await m.screenshot({ path: out('items-paste-card.png') });
+  await m.tap('#item-discard'); await sleep(300);
+  check('paste: Discard saves nothing', (await m.$$('.card-note')).length === 4 && (await text('#item-body')) === '');
 
   // ----- convert an existing note -----
   await m.tap('#btn-fab'); await sleep(200);

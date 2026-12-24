@@ -1,4 +1,4 @@
-// Vault Notes — receives text shared from other apps (the manifest's share_target).
+// Vault Notes — receives text (and pictures) shared from other apps (the manifest's share_target).
 //
 // This worker exists so shared text never leaves the device: it answers the POST to /share itself,
 // keeps the text in memory only (no cache, no storage), and hands it to the app once. Its scope is
@@ -16,6 +16,8 @@ self.addEventListener('fetch', (event) => {
   event.respondWith((async () => {
     const form = await event.request.formData();
     pending = Object.fromEntries(['title', 'text', 'url'].map((k) => [k, String(form.get(k) ?? '')]));
+    const image = form.get('image');
+    if (image instanceof File && image.size && image.type.startsWith('image/')) pending.image = image;
     return Response.redirect('/?shared', 303);
   })());
   // stay alive (so the text stays in memory) until the app has taken it

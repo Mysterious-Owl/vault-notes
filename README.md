@@ -89,13 +89,18 @@ The home page shows all notes as cards (Pinned first, then Others). Grid / list 
 Add one with the **card button** above **+** (or **+** while *Cards*, *Gift cards* or *Passwords* is showing).
 The buttons at the top of the home page show everything or only one kind.
 
+- **Paste to fill in**: paste a message or card details at the top of the form. The app works out what it is
+  (card, gift card or password) and fills in the fields, also when the number is split over two lines or the number,
+  expiry and CVV are stuck together. The text is then shown in pieces: tap one or more, then tap what they are, to
+  correct a field. The pasted text itself isn't saved.
 - **Credit / debit cards**: type, bank, card name, number, network, expiry, network type (e.g. Visa Signature),
   CVV, PIN, name, notes, and for credit cards the bill date and due date (a day of the month); fill in only what you want. The network is worked out from
   the number unless you pick one. A mistyped number is pointed out.
 - **Card viewer**: an opened card looks like the real one. Tap it, or **Show card details**, to see the number and
   CVV on it together.
-- **Gift cards**: store, code, PIN, balance, valid-until date and notes. **Mark as used** greys the card
-  out and moves it to the end (tap again to undo). "Expires soon" appears 30 days ahead.
+- **Gift cards**: store, code, PIN, balance, valid-until date, source (where you got it) and notes. **Mark as used**
+  greys the card out, moves it to the end (tap again to undo) and asks where you used it (optional). The **History**
+  shows when the card was added, used (and where) and marked as not used. "Expires soon" appears 30 days ahead.
 - **Passwords**: site, username, password, website and notes, with a strength rating and a generator
   for strong random passwords. There is no autofill: copy the username and password from here. Check
   the site's address yourself first, since the app can't warn you about a look-alike site.
@@ -113,6 +118,8 @@ The buttons at the top of the home page show everything or only one kind.
 ### Sharing from other apps (Android)
 
 With the app installed (see below), select text or tap **Share** in any app and choose **Vault Notes**.
+A shared picture (e.g. a screenshot of a voucher) is shown next to the form so you can type from it; the app can't
+read text in pictures, and doesn't save them.
 Unlock, then save it as a note, a card, a gift card or a password; the likely one is highlighted and the form is
 filled in with what was recognised (number, code, PIN, amount, date…). Check it before saving.
 The text is caught on the phone and kept in memory until you save it, never written to disk unencrypted.
@@ -217,7 +224,9 @@ src/app/mdtools.js       Markdown toolbar + list continuation
 src/app/select.js        multi-select on the home page and its actions
 src/app/tags.js          tags on a note, with suggestions
 src/app/items.js         cards, gift cards, passwords: the dialog (open, edit, save, convert)
-src/app/item-view.js     how they look: coloured card, detail rows
+src/app/item-view.js     how they look: coloured card, detail rows, gift card history
+src/app/paste-box.js     paste to fill in: recognised text in pieces to tap
+src/parse.js             recognising cards, gift cards and passwords in free text
 src/app/item-form.js     their form
 src/app/share.js         text shared from other apps
 src/app/export.js        exports and encrypted backup

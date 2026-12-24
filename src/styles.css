@@ -731,6 +731,32 @@ input:focus, select:focus { outline: none; border-color: var(--accent); box-shad
 .if-generate { margin-left: auto; padding: 4px 0; }
 .plastic.is-login .pl-main { font: 600 0.95rem/1.4 var(--font); }
 
+/* paste to fill in: the text in pieces */
+.if-paste { padding: 12px; border: 1px dashed var(--border-strong); border-radius: var(--radius-sm); gap: 8px; }
+.if-pieces { display: flex; flex-wrap: wrap; gap: 6px; align-items: flex-end; }
+.if-piece {
+  display: inline-flex; flex-direction: column; min-height: 38px; justify-content: center; max-width: 100%; padding: 4px 10px; text-align: left; overflow-wrap: anywhere;
+  font-size: 0.92rem; background: var(--surface-2); border: 1px solid var(--border); border-radius: 9px; cursor: pointer;
+}
+.if-piece small { font-size: 0.68rem; font-weight: 600; color: var(--ok); }
+.if-piece.used { border-color: var(--ok); }
+.if-piece.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+.if-piece.on small { color: inherit; }
+.if-hint { margin: 0; font-size: 0.82rem; font-weight: 500; color: var(--muted); }
+.if-use { display: flex; flex-wrap: wrap; gap: 6px; }
+.if-target { min-height: 38px; padding: 4px 13px; font-size: 0.88rem; font-weight: 600; color: var(--accent); background: none; border: 1px solid var(--accent); border-radius: 99px; cursor: pointer; }
+.if-again { align-self: flex-start; }
+.if-picture { display: block; width: 100%; height: auto; max-height: 45dvh; object-fit: contain; border-radius: 8px; }
+
+/* a gift card's history */
+.if-ask { display: flex; align-items: flex-end; gap: 8px; margin-top: 14px; }
+.if-ask .field { flex: 1; min-width: 0; }
+.if-history { list-style: none; margin: 4px 0 0; padding: 0; }
+.if-history li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 12px; padding: 7px 0; border-bottom: 1px solid var(--border); font-size: 0.92rem; }
+.if-event { overflow-wrap: anywhere; min-width: 0; }
+.if-event .link { margin-left: 8px; }
+.if-history time { color: var(--muted); font-size: 0.82rem; }
+
 /* text shared from another app */
 .share-text {
   max-height: 30dvh; overflow-y: auto; margin: 14px 0; padding: 12px 14px; border-radius: 10px; white-space: pre-wrap; overflow-wrap: anywhere;

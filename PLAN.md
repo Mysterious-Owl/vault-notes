@@ -163,7 +163,8 @@ DEK ──AES-256-GCM wrap with device KEK──► stored in that device's loca
 | `src/search.worker.js` | Runs searches off the main thread (killed after 1.5 s) |
 | `src/markdown.js` | Safe DOM-based Markdown renderer |
 | `src/firebase.js` | Firebase init (session or per-device persistence, memory-only Firestore cache) |
-| `src/items.js` | Item types (card, gift card, password) and their rules, and recognising shared text (no DOM) |
+| `src/items.js` | Item types (card, gift card, password) and their rules (no DOM) |
+| `src/parse.js` | Recognising cards, gift cards and passwords in pasted or shared text (no DOM) |
 | `public/share-sw.js` | Share receiver: keeps shared text on the device |
 | `src/offline.js`, `src/sw.template.js` | Offline access: service worker setup and the worker itself |
 | `src/util.js`, `src/icons.js` | DOM helpers, toasts, password strength, SVG icons |

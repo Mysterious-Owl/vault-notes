@@ -9,7 +9,7 @@ const check = (n, ok, x = '') => { ok ? pass++ : fail++; console.log(`${ok ? 'PA
 const PASS = 'violet tractor ocean pencil 42';
 (async () => {
   // ----- recognising shared text -----
-  const { parseShared } = await import(pathToFileURL(path.resolve(__dirname, '../../src/items.js')).href);
+  const { parseShared } = await import(pathToFileURL(path.resolve(__dirname, '../../src/parse.js')).href);
   const g = parseShared('Your Amazon Pay Gift Card worth Rs. 1,000. Gift card code: ABCD-12EFGH-9JKL Valid till 31 Dec 2037. https://a.in/r?c=ABCD-12EFGH-9JKL');
   check('gift card: store, code, amount, date', g.suggest === 'gift' && g.gift.title === 'Amazon Pay' && g.gift.item.code === 'ABCD-12EFGH-9JKL' && g.gift.item.amount === '₹1,000' && g.gift.item.expiry === '2037-12-31', JSON.stringify(g.gift));
   check('code hidden in the notes, link kept whole', g.gift.body.includes('code: ••••') && g.gift.body.includes('r?c=ABCD-12EFGH-9JKL'));
@@ -21,12 +21,27 @@ const PASS = 'violet tractor ocean pencil 42';
   check('password with symbols hidden in the notes', parseShared('user: bob\npassword: p@ss$1*.Z').login.body === 'user: bob\npassword: ••••');
   check('ordinary text is a note', parseShared('Call me at 9876543210, order 12345678901234').suggest === 'note');
 
+  const card = (t) => { const { suggest, card: { item: i } } = parseShared(t); return [suggest, i.number, i.expiry, i.cvv].join(); };
+  const want = 'card,4111111111111111,12/39,737';
+  for (const t of ['4111 1111\n1111 1111\n12/39 737', '4111111111111111|12|2039|737', '41111111111111111239737', '4111111111111111 1239 737', '4111-1111-1111-1111, 12/39, 737', 'HDFC BANK\n4111 1111 1111 1111\nVALID THRU 12/39\nT GUPTA\nCVV 737']) check(`card written as ${JSON.stringify(t)}`, card(t) === want, card(t));
+  const gift = (t) => { const { suggest, gift: { title, item: i } } = parseShared(t); return [suggest, title, i.code, i.pin, i.amount, i.source].join('|'); };
+  for (const [t, w] of [
+    ['6001220456781234 482913', 'gift||6001220456781234|482913||'],
+    ['Myntra\n6008123412341234\n112233\n₹500', 'gift|Myntra|6008123412341234|112233|₹500|'],
+    ['BigBasket e-voucher 6012345678901234 Pin - 123456 via GyFTR', 'gift|BigBasket|6012345678901234|123456||GyFTR'],
+    ['MMT gift card number 5081 2345 6789 0123 pin 998877 order id 77889900', 'gift|MakeMyTrip|5081 2345 6789 0123|998877||'],
+    ['Your Uber voucher code is UBR7X9K2M4Q8 worth INR 250. https://uber.com/r?c=ZZZZ9999', 'gift|Uber|UBR7X9K2M4Q8||₹250|'],
+    ['Amazon Pay e-gift card of ₹1,000 from CRED: ABCD-EFGH12-JKLM', 'gift|Amazon Pay|ABCD-EFGH12-JKLM||₹1,000|CRED'],
+  ]) check(`gift card written as ${JSON.stringify(t)}`, gift(t) === w, gift(t));
+  check('nothing secret stays in the notes when glued together', !/737|4111/.test(parseShared('41111111111111111239737').card.body));
+  check('order and OTP messages are notes', ['Your Amazon order 402-1234567-1234567 will arrive before 5 Jan 2027', 'OTP is 482913 for txn 1234567890123456. Do not share.'].every((t) => parseShared(t).suggest === 'note'));
+
   // Android opens the app with a POST to /share; a form on another page does the same here.
   const sender = http.createServer((req, res) => {
     const q = new URL(req.url, 'http://x').searchParams;
     const esc = (s) => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;');
     res.setHeader('content-type', 'text/html; charset=utf-8');
-    res.end(`<form method="post" action="${BASE}/share">${['title', 'text', 'url'].map((k) => `<input name="${k}" value="${esc(q.get(k) || '')}">`).join('')}</form>`);
+    res.end(`<form method="post" enctype="multipart/form-data" action="${BASE}/share">${['title', 'text', 'url'].map((k) => `<input name="${k}" value="${esc(q.get(k) || '')}">`).join('')}<input type="file" name="image"></form>`);
   });
   await new Promise((r) => sender.listen(0, '127.0.0.1', r));
 
@@ -35,8 +50,16 @@ const PASS = 'violet tractor ocean pencil 42';
   await p.setViewport({ width: 390, height: 844 });
   const errors = []; p.on('pageerror', (e) => errors.push(e.message));
   p.on('console', (x) => { if (x.type() === 'error' && !/favicon|404/.test(x.text())) errors.push('console: ' + x.text()); });
-  const share = async (fields) => {
+  const share = async (fields, withPicture = false) => {
     await p.goto(`http://127.0.0.1:${sender.address().port}/?${new URLSearchParams(fields)}`);
+    if (withPicture) {
+      await p.evaluate(async () => {
+        const c = document.createElement('canvas'); c.width = 600; c.height = 300;
+        const x = c.getContext('2d'); x.fillStyle = '#284'; x.fillRect(0, 0, 600, 300);
+        const dt = new DataTransfer(); dt.items.add(new File([await new Promise((r) => c.toBlob(r))], 'card.png', { type: 'image/png' }));
+        document.querySelector('[type=file]').files = dt.files;
+      });
+    }
     const [res] = await Promise.all([p.waitForNavigation({ waitUntil: 'networkidle0' }), p.evaluate(() => document.forms[0].submit())]);
     await p.waitForFunction(() => !document.getElementById('screen-vault').hidden, { timeout: 20000 });
     await sleep(400);
@@ -58,7 +81,7 @@ const PASS = 'violet tractor ocean pencil 42';
   await p.waitForFunction(() => !document.getElementById('screen-app').hidden, { timeout: 20000 });
   await p.waitForFunction(async () => (await navigator.serviceWorker.getRegistration('/share'))?.active, { timeout: 10000 });
   const manifest = await p.evaluate(async () => (await fetch('/manifest.webmanifest')).json());
-  check('manifest offers a POST share target', manifest.share_target?.action === '/share' && manifest.share_target.method === 'POST');
+  check('manifest offers a POST share target', manifest.share_target?.action === '/share' && manifest.share_target.method === 'POST' && manifest.share_target.params.files[0].accept[0] === 'image/*');
 
   // ----- gift card -----
   const res = await share({ text: 'Myntra gift card! Code: MYN-5555-GIFT PIN: 4321 worth ₹500' });
@@ -77,6 +100,7 @@ const PASS = 'violet tractor ocean pencil 42';
   await p.screenshot({ path: out('share.png') });
   await p.click('[data-share=gift]'); await sleep(300);
   const form = await p.$$eval('#item-body [data-f]', (e) => Object.fromEntries(e.map((x) => [x.dataset.f, x.value])));
+  check('shared text can be tapped too', (await p.$$eval('.if-piece.used', (e) => e.map((x) => x.lastChild.textContent).join())) === 'Myntra,MYN-5555-GIFT,4321,₹500');
   check('form is filled in', form.title === 'Myntra' && form.code === 'MYN-5555-GIFT' && form.pin === '4321' && form.amount === '₹500', JSON.stringify(form));
   await p.click('#item-save'); await sleep(500);
   check('saved', (await p.$$eval('.pl-title', (t) => t.map((x) => x.textContent))).includes('Myntra'));
@@ -89,6 +113,16 @@ const PASS = 'violet tractor ocean pencil 42';
   await p.keyboard.press('Escape'); await sleep(500);
   const cards = await p.$$eval('.card-note', (c) => c.map((x) => x.textContent).join('|'));
   check('saved as a note with title, text and link', /Article/.test(cards) && /worth reading/.test(cards) && /example\.com\/a/.test(cards), cards);
+
+  // ----- only a picture -----
+  await share({}, true);
+  await unlock();
+  const drawn = (sel) => p.$eval(`${sel} canvas`, (c) => c.width === 600 && c.getContext('2d').getImageData(300, 150, 1, 1).data[1] === 0x88);
+  check('shared picture is shown, note not offered', await drawn('#share-picture') && !(await visible('[data-share=note]')));
+  await p.click('[data-share=gift]'); await sleep(400);
+  check('picture stays on screen next to the form', await drawn('#item-body'));
+  await p.click('#item-discard'); await sleep(300);
+  check('picture is gone after Discard', (await p.$$('canvas')).length === 0);
 
   // ----- don't save; and a plain reload has nothing left -----
   await share({ text: 'do not keep this' });

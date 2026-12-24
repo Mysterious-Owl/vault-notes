@@ -4,11 +4,12 @@
 // never goes to a server, and holds it in memory until this page asks for it. It is kept here (in
 // memory) while you unlock, then you choose what to save it as.
 
-import { parseShared } from '../items.js';
-import { $, $$, toast } from '../util.js';
+import { parseShared } from '../parse.js';
+import { $, $$, h, toast } from '../util.js';
 import { S } from './state.js';
 import { markDirty, newNote, recordHistory } from './editor.js';
 import { newItem } from './items.js';
+import { picture } from './paste-box.js';
 
 const MAX = 100_000;
 let parsed = null;
@@ -29,8 +30,9 @@ export async function receiveShare() {
   let text = str(data?.text);
   const url = str(data?.url);
   if (url && !text.includes(url)) text = text ? `${text}\n${url}` : url;
-  if (!text && !title) { toast('Nothing was received. Please share it again.', 'error', 6000); return; }
-  S.shared = { title, text: text || title };
+  const image = data?.image instanceof Blob && data.image.size < 25e6 ? data.image : null;
+  if (!text && !title && !image) { toast('Nothing was received. Please share it again.', 'error', 6000); return; }
+  S.shared = { title, text: text || title, image };
   if (S.key) showShare();
   else $('#share-waiting').hidden = false;
 }
@@ -39,9 +41,13 @@ export async function receiveShare() {
 export function showShare() {
   $('#share-waiting').hidden = true;
   if (!S.shared) return;
-  const { title, text } = S.shared;
+  const { title, text, image } = S.shared;
   parsed = parseShared(title && title !== text ? `${title}\n${text}` : text);
+  if (!text) parsed.suggest = 'gift'; // only a picture: a note can't hold it
   $('#share-text').textContent = text;
+  $('#share-text').hidden = !text;
+  $('#dlg-share [data-share=note]').hidden = !text;
+  $('#share-picture').replaceChildren(...(image ? [picture(image), h('p', { class: 'if-hint' }, 'The picture stays on screen while you fill in the form. It isn\'t saved.')] : []));
   for (const b of $$('#dlg-share [data-share]')) {
     const best = b.dataset.share === parsed.suggest;
     b.classList.toggle('primary', best);
@@ -56,6 +62,7 @@ export function resetShare() {
   S.shared = null;
   parsed = null;
   $('#share-text').textContent = '';
+  $('#share-picture').replaceChildren();
   if ($('#dlg-share').open) $('#dlg-share').close();
 }
 
@@ -63,10 +70,10 @@ export function wireShare() {
   for (const b of $$('#dlg-share [data-share]')) {
     b.addEventListener('click', () => {
       const kind = b.dataset.share;
-      const { title, text } = S.shared;
+      const { title, text, image } = S.shared;
       const p = parsed;
       resetShare();
-      if (kind !== 'note') { newItem(kind, { ...p[kind], title: p[kind].title || title }); return; }
+      if (kind !== 'note') { newItem(kind, { ...p[kind], title: p[kind].title || title }, { text: title && title !== text ? `${title}\n${text}` : text, picture: image, found: true }); return; }
       newNote(text, title !== text ? title : '');
       markDirty(); // it already has content: save it
       recordHistory();

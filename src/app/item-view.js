@@ -1,10 +1,10 @@
 // Vault Notes — How cards, gift cards and passwords look: the coloured card (home page and dialog)
 // and the rows of details in the dialog.
 
-import { cardNetwork, expiryState, expiryText, formatNumber, fullUrl, hostOf, itemLabel, maskNumber, maskTail, ordinal } from '../items.js';
+import { cardNetwork, expiryState, expiryText, formatNumber, fullUrl, hostOf, itemLabel, maskNumber, maskTail, ordinal, usageLog, usedWhere } from '../items.js';
 import { renderMarkdown, safeUrl } from '../markdown.js';
 import { copySensitive, h } from '../util.js';
-import { fmtDate } from '../dates.js';
+import { fmtDate, fmtFull } from '../dates.js';
 import { icon } from '../icons.js';
 import { displayTitle } from './grid.js';
 
@@ -26,12 +26,13 @@ const VIEWS = {
   gift: {
     icon: 'gift',
     main: (it) => it.amount || (it.code ? maskTail(it.code) : itemLabel(it)),
-    foot: (it) => [it.usedAt ? `Used ${fmtDate(new Date(it.usedAt))}` : it.expiry && `Until ${expiryText(it)}`],
+    foot: (it) => [it.usedAt ? `Used ${fmtDate(new Date(it.usedAt))}` : it.expiry && `Until ${expiryText(it)}`, usedWhere(it)],
     rows: (it, state) => [
       ['Code', it.code, { shown: maskTail(it.code) }],
       ['PIN', it.pin, { shown: '••••' }],
       ['Balance', it.amount],
       ['Valid until', expiryText(it), { state }],
+      ['Source', it.source, { copy: null }],
     ],
   },
   login: {
@@ -112,13 +113,42 @@ export function plastic(n, title = displayTitle(n)) {
   );
 }
 
-/** The dialog's content for a saved item. */
-export function itemDetails(n) {
+/**
+ * A gift card's history: added, used (and where), marked as not used.
+ * @param {{where: ?string, onAsk: (text)=>void, onWhere: (text)=>void, onWhereDone: ()=>void}} ask
+ *   `where` = the answer being typed to "where did you use it?", null when it isn't being asked
+ */
+function historyList(n, { where, onAsk, onWhere, onWhereDone }) {
+  const it = n.item;
+  const line = (what, at, ...rest) => h('li', null, h('span', { class: 'if-event' }, what, ...rest), h('time', { datetime: new Date(at).toISOString() }, fmtFull(new Date(at))));
+  const entries = usageLog(it).map((e) => {
+    if (e.type === 'unused') return line('Marked as not used', e.at);
+    const what = e.where ? `Used at ${e.where}` : 'Used';
+    if (e.at !== it.usedAt || where !== null) return line(what, e.at);
+    return line(what, e.at, h('button', { type: 'button', class: 'link', id: 'item-where-edit', onclick: () => onAsk(e.where || '') }, e.where ? 'Change' : 'Add where'));
+  });
+  let ask = null;
+  if (where !== null) {
+    const input = h('input', { type: 'text', id: 'item-where', maxlength: '120', autocomplete: 'off', autocapitalize: 'words', enterkeyhint: 'done', placeholder: 'Optional, e.g. Swiggy order' });
+    input.value = where;
+    input.addEventListener('input', () => onWhere(input.value));
+    input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); onWhereDone(); } });
+    ask = h('div', { class: 'if-ask' }, h('label', { class: 'field' }, 'Where did you use it?', input), h('button', { type: 'button', class: 'btn ghost', id: 'item-where-save', onclick: onWhereDone }, 'Done'));
+  }
+  return [ask, h('div', { class: 'if-notes' }, h('span', { class: 'if-label' }, 'History'),
+    h('ul', { class: 'if-history' }, line('Added', n.createdAt), ...entries))];
+}
+
+/** The dialog's content for a saved item; `ask` = see historyList(). */
+export function itemDetails(n, ask) {
   const state = stateOf(n.item);
+  const [question, history] = n.item.type === 'gift' ? historyList(n, ask) : ['', ''];
   return [
     ...(n.item.type === 'card' ? cardViewer(n) : [plastic(n)]),
+    question || '',
     h('div', { class: 'if-rows' }, ...VIEWS[n.item.type].rows(n.item, state).map((r) => (Array.isArray(r[0]) ? pair(r) : row(...r)))),
     n.body.trim() ? h('div', { class: 'if-notes' }, h('span', { class: 'if-label' }, 'Notes'), h('div', { class: 'md' }, renderMarkdown(n.body, { onCopy: copySensitive }))) : '',
+    history,
   ];
 }
 
