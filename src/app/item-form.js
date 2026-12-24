@@ -17,18 +17,19 @@ const DAYS = ['', ...Array.from({ length: 31 }, (_, i) => String(i + 1))].map((d
  * `options` in the attributes makes it a dropdown, `suggest` offers values while typing.
  */
 const FIELDS = {
-  card: [
+  card: [ // same order as the opened card
+    ['title', 'Card name', { ...WORDS, placeholder: 'e.g. Regalia' }],
     ['bank', 'Bank', { ...WORDS, maxlength: '60', placeholder: 'e.g. HDFC Bank', suggest: BANK_NAMES }, 'half'],
-    ['title', 'Card name', { ...WORDS, placeholder: 'e.g. Regalia' }, 'half'],
-    ['number', 'Card number', { ...NUM, maxlength: '23', placeholder: '0000 0000 0000 0000' }],
+    ['kind', 'Type', {}, 'half'], // the Credit / Debit switch
     ['network', 'Network', { options: [['', 'Auto'], ...NETWORKS.map((x) => [x, x])] }, 'half'],
+    ['networkType', 'Network type', { options: [] }, 'half'],
+    ['number', 'Card number', { ...NUM, maxlength: '23', placeholder: '0000 0000 0000 0000' }],
     ['expiry', 'Expires', { ...NUM, maxlength: '5', placeholder: 'MM/YY' }, 'half'],
     ['cvv', 'CVV', { ...NUM, maxlength: '4', placeholder: 'Optional' }, 'half'],
-    ['pin', 'PIN', { ...NUM, maxlength: '12', placeholder: 'Optional' }, 'half'],
     ['name', 'Name on card', { ...TEXT, autocapitalize: 'characters', maxlength: '60', placeholder: 'Optional' }],
     ['billDay', 'Bill date', { options: DAYS }, 'half'],
     ['dueDay', 'Due date', { options: DAYS }, 'half'],
-    ['networkType', 'Network type', { options: [] }],
+    ['pin', 'PIN', { ...NUM, maxlength: '12', placeholder: 'Optional' }],
   ],
   gift: [
     ['title', 'Store or brand', { ...WORDS, placeholder: 'e.g. Amazon' }],
@@ -74,8 +75,9 @@ export function buildForm(form, { typeSwitch, onType, onKind, onSubmit }) {
   const fields = FIELDS[form.type].filter(([name]) => form.kind === 'credit' || !CREDIT_ONLY.has(name));
   return h('div', { class: 'if-form' },
     typeSwitch ? segmented('Save as', TYPES, form.type, onType) : null,
-    form.type === 'card' ? h('div', { class: 'field' }, 'Type', segmented('Type', KINDS, form.kind, onKind)) : null,
-    ...fields.map((f) => field(form.values, f, onSubmit)),
+    ...fields.map((f) => (f[0] === 'kind'
+      ? h('div', { class: 'field half' }, 'Type', segmented('Type', KINDS, form.kind, onKind))
+      : field(form.values, f, onSubmit))),
     h('label', { class: 'field' }, 'Notes', notesBox(form.values)));
 }
 

@@ -8,23 +8,19 @@ import { fmtDate } from '../dates.js';
 import { icon } from '../icons.js';
 import { displayTitle } from './grid.js';
 
-/** What each type shows on its card, and its detail rows as [label, value, options of row()]. */
+/** What each type shows on its card, and its detail rows as [label, value, options of row()]; two of them in an array share a line. */
 const VIEWS = {
   card: {
     main: (it) => (it.number ? `•••• ${it.number.slice(-4)}` : '••••'),
     foot: (it) => [it.expiry, `${cardNetwork(it)} ${it.kind}`.trim()],
     rows: (it, state) => [
-      ['Bank', it.bank],
-      ['Type', it.kind === 'debit' ? 'Debit' : 'Credit', { copy: null }],
-      ['Network', cardNetwork(it), { copy: null }],
-      ['Network type', it.networkType, { copy: null }],
+      [['Bank', it.bank, { copy: null }], ['Type', it.kind === 'debit' ? 'Debit' : 'Credit', { copy: null }]],
+      [['Network', cardNetwork(it), { copy: null }], ['Network type', it.networkType, { copy: null }]],
       ['Card number', formatNumber(it.number), { shown: maskTail(it.number), copy: it.number }],
-      ['Expires', it.expiry, { state }],
-      ['CVV', it.cvv, { shown: '•••' }],
+      [['Expires', it.expiry, { state }], ['CVV', it.cvv, { shown: '•••' }]],
       ['Name on card', it.name],
+      [['Bill date', ordinal(it.billDay), { copy: null }], ['Due date', ordinal(it.dueDay), { copy: null }]],
       ['PIN', it.pin, { shown: '••••' }],
-      ['Bill date', ordinal(it.billDay), { copy: null }],
-      ['Due date', ordinal(it.dueDay), { copy: null }],
     ],
   },
   gift: {
@@ -121,9 +117,15 @@ export function itemDetails(n) {
   const state = stateOf(n.item);
   return [
     ...(n.item.type === 'card' ? cardViewer(n) : [plastic(n)]),
-    h('div', { class: 'if-rows' }, ...VIEWS[n.item.type].rows(n.item, state).map((r) => row(...r))),
+    h('div', { class: 'if-rows' }, ...VIEWS[n.item.type].rows(n.item, state).map((r) => (Array.isArray(r[0]) ? pair(r) : row(...r)))),
     n.body.trim() ? h('div', { class: 'if-notes' }, h('span', { class: 'if-label' }, 'Notes'), h('div', { class: 'md' }, renderMarkdown(n.body, { onCopy: copySensitive }))) : '',
   ];
+}
+
+/** Two details side by side; one alone gets the whole line. */
+function pair(rows) {
+  const filled = rows.map((r) => row(...r)).filter(Boolean);
+  return filled.length ? h('div', { class: 'if-pair' }, ...filled) : null;
 }
 
 /**

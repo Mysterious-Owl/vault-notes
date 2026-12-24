@@ -700,6 +700,8 @@ input:focus, select:focus { outline: none; border-color: var(--accent); box-shad
 .item-dialog .pl-main { font-size: 1.4rem; }
 .if-rows { margin-top: 10px; }
 .if-row { display: flex; align-items: center; gap: 2px; padding: 9px 0; border-bottom: 1px solid var(--border); }
+.if-pair { display: flex; gap: 16px; }
+.if-pair > .if-row { flex: 1 1 0; min-width: 0; }
 .if-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .if-label { font-size: 0.75rem; color: var(--muted); }
 .if-value { font-size: 1.02rem; overflow-wrap: anywhere; user-select: text; }
@@ -711,6 +713,7 @@ input:focus, select:focus { outline: none; border-color: var(--accent); box-shad
 .if-form { display: flex; flex-wrap: wrap; gap: 14px; }
 .if-form > * { flex: 1 1 100%; min-width: 0; }
 .if-form > .half { flex: 1 1 calc(50% - 7px); }
+.if-form .field > .seg { flex: 1; }
 .if-form .seg button { flex: 1; justify-content: center; }
 .if-form textarea, .if-form input[type=date] {
   width: 100%; padding: 11px 13px; font: 400 0.95rem/1.5 var(--font); resize: vertical;

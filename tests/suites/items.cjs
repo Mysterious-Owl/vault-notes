@@ -68,11 +68,25 @@ const PASS = 'violet tractor ocean pencil 42';
   check('a type both networks have is kept', (await val('networkType')) === 'Platinum');
   await m.select(f('networkType'), 'Select');
   check('dates are a plain list of days', (await m.$$eval(f('dueDay') + ' option', (o) => o.map((x) => x.textContent).join())) === ['–', ...Array.from({ length: 31 }, (_, i) => i + 1)].join());
-  await m.select(f('billDay'), '31'); await m.select(f('dueDay'), '5');
+  await m.type(f('pin'), '8642'); await m.select(f('billDay'), '31'); await m.select(f('dueDay'), '5');
   await m.screenshot({ path: out('items-card-form.png') });
+  const formLines = await m.$$eval('.if-form > .field', (e) => {
+    const by = new Map();
+    for (const x of e) { const y = Math.round(x.getBoundingClientRect().top); by.set(y, [...(by.get(y) || []), x.firstChild.textContent]); }
+    return [...by.values()].map((l) => l.join('+')).join();
+  });
+  check('form has the same two columns', formLines === 'Card name,Bank+Type,Network+Network type,Card number,Expires+CVV,Name on card,Bill date+Due date,PIN,Notes', formLines);
   await m.tap('#item-save'); await sleep(300);
   const details = await m.$eval('.if-rows', (e) => e.innerText);
   check('bank, type, network and dates are shown', /Zenith Bank/.test(details) && /Credit/.test(details) && /RuPay/.test(details) && /Network type\nSelect/.test(details) && /Bill date\n31st/.test(details) && /Due date\n5th/.test(details), details.replace(/\n/g, ' | '));
+  const lines = await m.$$eval('.if-rows > *', (e) => e.map((x) => [...x.querySelectorAll('.if-label')].map((l) => l.textContent).join('+')));
+  check('details are in two columns', lines.join() === 'Bank+Type,Network+Network type,Card number,Expires+CVV,Name on card,Bill date+Due date,PIN', lines.join());
+  await m.tap('[aria-label="Show CVV"]');
+  check('two columns fit on a phone', await m.$$eval('.if-pair .if-value', (e) => e.every((x) => x.scrollWidth <= x.clientWidth && x.offsetHeight < 32)));
+  await m.tap('[aria-label="Hide CVV"]');
+  await m.$eval('#toasts', (e) => { e.hidden = true; }); await m.evaluate(() => { document.getElementById('item-scroll').scrollTop = 9999; });
+  await m.screenshot({ path: out('items-details.png') });
+  await m.$eval('#toasts', (e) => { e.hidden = false; }); await m.evaluate(() => { document.getElementById('item-scroll').scrollTop = 0; });
   const face = () => text('.plastic.cv');
   check('card viewer starts masked', /•••• •••• •••• 1111/.test(await face()) && !/737/.test(await face()));
   await m.tap('.cv-toggle');
