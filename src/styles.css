@@ -608,7 +608,8 @@ input:focus, select:focus { outline: none; border-color: var(--accent); box-shad
 
 /* ---------- toasts ---------- */
 .toasts {
-  position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); z-index: 100;
+  position: fixed; inset: auto auto 20px 50%; transform: translateX(-50%); z-index: 100;
+  margin: 0; padding: 0; border: 0; background: none; color: inherit; overflow: visible; /* undo popover defaults */
   display: flex; flex-direction: column; align-items: center; gap: 8px; pointer-events: none;
   width: max-content; max-width: calc(100vw - 32px);
 }
@@ -663,7 +664,7 @@ input:focus, select:focus { outline: none; border-color: var(--accent); box-shad
 .pl-badge.soon { background: #ffb547; color: #2b1a00; }
 .pl-main { margin-top: auto; font: 600 1.1rem/1.4 var(--mono); overflow-wrap: anywhere; }
 .pl-foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 10px; font-size: 0.76rem; opacity: .9; }
-.plastic:not(.login) .pl-foot span::first-letter { text-transform: uppercase; }
+.plastic:not(.is-login) .pl-foot span::first-letter { text-transform: uppercase; }
 
 /* on the home page the plastic is the card */
 .card-note.item { padding: 0; }
@@ -708,7 +709,7 @@ input:focus, select:focus { outline: none; border-color: var(--accent); box-shad
 .if-rate[data-score="2"] { color: var(--warn); }
 .if-rate[data-score="3"], .if-rate[data-score="4"] { color: var(--ok); }
 .if-generate { margin-left: auto; padding: 4px 0; }
-.plastic.login .pl-main { font: 600 0.95rem/1.4 var(--font); }
+.plastic.is-login .pl-main { font: 600 0.95rem/1.4 var(--font); }
 
 /* text shared from another app */
 .share-text {

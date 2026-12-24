@@ -4,28 +4,58 @@
 //   login: { type:'login', username, password, url }
 //   gift: { type:'gift', code, pin, amount, expiry:'YYYY-MM-DD', usedAt: epoch ms | 0 }
 
-const FIELDS = {
-  card: { number: 23, name: 60, expiry: 5, cvv: 4, pin: 12 },
-  gift: { code: 80, pin: 20, amount: 30, expiry: 10 },
-  login: { username: 200, password: 500, url: 500 },
+import { isoDay } from './dates.js';
+
+/**
+ * What differs per type:
+ *   fields   text fields and their maximum length
+ *   clean    checks beyond plain text fields
+ *   label    what to call it
+ *   search   what search can find besides title, notes and tags: never a full number, code, CVV,
+ *            PIN or password
+ *   rows     every field as [label, value], for plain-text export
+ */
+const TYPES = {
+  card: {
+    fields: { number: 23, name: 60, expiry: 5, cvv: 4, pin: 12 },
+    clean: (out, raw) => {
+      out.kind = raw.kind === 'debit' ? 'debit' : 'credit';
+      out.number = digits(out.number).slice(0, 19);
+    },
+    label: (it) => (it.kind === 'debit' ? 'Debit card' : 'Credit card'),
+    search: (it) => [network(it.number), it.number.slice(-4), it.name],
+    rows: (it) => [['Number', formatNumber(it.number)], ['Name', it.name], ['Expires', it.expiry], ['CVV', it.cvv], ['PIN', it.pin]],
+  },
+  gift: {
+    fields: { code: 80, pin: 20, amount: 30, expiry: 10 },
+    clean: (out, raw) => { out.usedAt = Number.isFinite(raw.usedAt) && raw.usedAt > 0 ? raw.usedAt : 0; },
+    label: () => 'Gift card',
+    search: (it) => [it.amount, it.usedAt ? 'used' : ''],
+    rows: (it) => [['Code', it.code], ['PIN', it.pin], ['Balance', it.amount], ['Expires', it.expiry], ['Used', it.usedAt ? isoDay(new Date(it.usedAt)) : '']],
+  },
+  login: {
+    fields: { username: 200, password: 500, url: 500 },
+    clean: (out, raw) => { if (typeof raw.password === 'string') out.password = raw.password.slice(0, 500); }, // spaces count
+    label: () => 'Password',
+    search: (it) => [it.username, hostOf(it.url)],
+    rows: (it) => [['Username', it.username], ['Password', it.password], ['Website', it.url]],
+  },
 };
 
 /** Stored / entered data → a clean item with exactly the known fields, or null if it isn't one. */
 export function cleanItem(raw) {
-  if (!raw || !Object.hasOwn(FIELDS, raw.type)) return null;
+  if (!raw || !Object.hasOwn(TYPES, raw.type)) return null;
+  const { fields, clean } = TYPES[raw.type];
   const out = { type: raw.type };
-  for (const [k, max] of Object.entries(FIELDS[raw.type])) out[k] = typeof raw[k] === 'string' ? (k === 'password' ? raw[k] : raw[k].trim()).slice(0, max) : '';
-  if (raw.type === 'card') {
-    out.kind = raw.kind === 'debit' ? 'debit' : 'credit';
-    out.number = digits(out.number).slice(0, 19);
-  } else if (raw.type === 'gift') {
-    out.usedAt = Number.isFinite(raw.usedAt) && raw.usedAt > 0 ? raw.usedAt : 0;
-  }
+  for (const [k, max] of Object.entries(fields)) out[k] = typeof raw[k] === 'string' ? raw[k].trim().slice(0, max) : '';
+  clean(out, raw);
   return out;
 }
 
-export const itemHasData = (item) => Object.keys(FIELDS[item.type]).some((k) => item[k]);
-export const itemLabel = (item) => (item.type === 'gift' ? 'Gift card' : item.type === 'login' ? 'Password' : item.kind === 'debit' ? 'Debit card' : 'Credit card');
+export const itemHasData = (item) => Object.keys(TYPES[item.type].fields).some((k) => item[k]);
+export const itemLabel = (item) => TYPES[item.type].label(item);
+export const itemSearchText = (item) => [itemLabel(item), ...TYPES[item.type].search(item)].filter(Boolean).join('\n');
+export const itemRows = (item) => [['Type', itemLabel(item)], ...TYPES[item.type].rows(item)].filter(([, v]) => v);
 export const digits = (s) => String(s).replace(/\D/g, '');
 
 // ---------- card numbers ----------
@@ -116,22 +146,6 @@ export function generatePassword(length = 20) {
     const pw = Array.from({ length }, () => all[pick(all.length)]).join('');
     if (SETS.every((set) => [...set].some((c) => pw.includes(c)))) return pw;
   }
-}
-
-// ---------- text forms ----------
-/** What search can find besides title, notes and tags. Never the full number, code, CVV, PIN or password. */
-export function itemSearchText(item) {
-  const tail = item.type === 'login' ? [item.username, hostOf(item.url)] : item.type === 'card' ? [network(item.number), item.number.slice(-4), item.name] : [item.amount, item.usedAt ? 'used' : ''];
-  return [itemLabel(item), ...tail].filter(Boolean).join('\n');
-}
-
-/** Every filled field as [label, value], for plain-text export. */
-export function itemRows(item) {
-  const rows = item.type === 'login'
-    ? [['Username', item.username], ['Password', item.password], ['Website', item.url]] : item.type === 'card'
-    ? [['Number', formatNumber(item.number)], ['Name', item.name], ['Expires', item.expiry], ['CVV', item.cvv], ['PIN', item.pin]]
-    : [['Code', item.code], ['PIN', item.pin], ['Balance', item.amount], ['Expires', item.expiry], ['Used', item.usedAt ? new Date(item.usedAt).toISOString().slice(0, 10) : '']];
-  return [['Type', itemLabel(item)], ...rows].filter(([, v]) => v);
 }
 
 // ---------- free text (shared, or a note) → suggested item ----------

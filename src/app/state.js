@@ -28,7 +28,8 @@ export const S = {
   dirty: false,
   saveTimer: null,
   saveChain: Promise.resolve(),
-  pending: 0,
+  writes: new Map(),    // note id -> writes and deletes the server hasn't confirmed yet
+  encrypting: 0,        // changes not handed to Firestore yet (closing the page now would lose them)
   unsub: null,
   snapQueue: Promise.resolve(),
   lastActivity: Date.now(),
@@ -44,6 +45,7 @@ export const S = {
   openSnapshot: null,   // content when the note was opened (for Undo)
   discreteNext: false,  // next recorded edit is its own undo step (toolbar, checkbox…)
   metaRaf: 0,
+  metaTimer: null,
   clickTimer: null,     // pending single-click (waits to see if it becomes a double-click)
   selected: new Set(),  // ids of notes selected on the home page (multi-select)
   selAnchor: null,      // last toggled note (Shift+click selects the range from here)

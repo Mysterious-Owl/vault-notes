@@ -21,7 +21,11 @@ function offlineServiceWorker() {
     generateBundle(_, bundle) {
       const built = Object.keys(bundle).filter((f) => !f.endsWith('.map') && f !== 'index.html' && f !== 'sw.js').map((f) => `/${f}`);
       const files = ['/', ...built, ...publicFiles().filter((f) => f !== '/share-sw.js')].sort();
-      const version = createHash('sha256').update(files.join('\n')).digest('hex').slice(0, 16);
+      const hash = createHash('sha256').update(files.join('\n'));
+      // these keep their name when their content changes
+      for (const f of publicFiles()) hash.update(fs.readFileSync(path.join('public', f)));
+      hash.update(fs.readFileSync('index.html'));
+      const version = hash.digest('hex').slice(0, 16);
       const source = fs.readFileSync('src/sw.template.js', 'utf8')
         .replace("'__VN_VERSION__'", JSON.stringify(version))
         .replace("'__VN_FILES__'", JSON.stringify(JSON.stringify(files)));

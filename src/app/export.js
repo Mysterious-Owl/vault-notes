@@ -1,7 +1,8 @@
 // Vault Notes — Exports: one note / all notes as Markdown or JSON, encrypted backup.
 
 import { getDocs } from 'firebase/firestore';
-import { download, slug, toast, today } from '../util.js';
+import { download, slug, toast } from '../util.js';
+import { isoDay } from '../dates.js';
 import { S } from './state.js';
 import { confirmDialog } from './ui.js';
 import { notesCol } from './auth.js';
@@ -34,7 +35,7 @@ export async function doExport(kind, { ids = null } = {}) {
   saveNow();
   const only = ids ? new Set(ids) : null;
   const notes = sortedNotes().filter((n) => !n.broken && (!only || only.has(n.id)));
-  const base = only ? `vault-notes-${notes.length}-selected-${today()}` : `vault-notes-${today()}`;
+  const base = only ? `vault-notes-${notes.length}-selected-${isoDay()}` : `vault-notes-${isoDay()}`;
 
   if (kind === 'encrypted') {
     try {
@@ -57,7 +58,7 @@ export async function doExport(kind, { ids = null } = {}) {
           return { id: d.id, v: x.v, iv: x.iv, ct: x.ct, createdAt: toDate(x.createdAt).toISOString(), updatedAt: toDate(x.updatedAt).toISOString() };
         }),
       };
-      download(only ? `${base}-encrypted.json` : `vault-notes-encrypted-${today()}.json`, JSON.stringify(out, null, 2), 'application/json');
+      download(only ? `${base}-encrypted.json` : `vault-notes-encrypted-${isoDay()}.json`, JSON.stringify(out, null, 2), 'application/json');
       toast('Encrypted backup downloaded.', 'ok');
     } catch (err) {
       console.error(err);

@@ -154,7 +154,7 @@ DEK ──AES-256-GCM wrap with device KEK──► stored in that device's loca
 |---|---|
 | `index.html` | App shell (all screens and dialogs, no inline JS/CSS) |
 | `src/main.js` | Entry point: boot + module overview |
-| `src/app/*.js` | App modules: `state`, `ui`, `auth`, `vault`, `store` (sync/saving), `grid` (home), `editor` (note dialog, undo/redo), `mdtools`, `select`, `tags`, `items`, `share`, `export`, `restore`, `wire` (events/shortcuts), `settings` |
+| `src/app/*.js` | App modules: `state`, `ui`, `auth`, `vault`, `store` (sync/saving), `grid` (home), `editor` (note dialog, undo/redo), `mdtools`, `select`, `tags`, `items` + `item-view` + `item-form`, `share`, `export`, `restore`, `wire` (events/shortcuts), `settings` |
 | `src/crypto.js` | Key derivation, key wrapping, note encryption |
 | `src/biometric.js` | Fingerprint unlock: passkey + PRF → device key wrapping the vault key |
 | `src/history.js` | Per-note undo/redo for the session (memory only) |
@@ -163,7 +163,7 @@ DEK ──AES-256-GCM wrap with device KEK──► stored in that device's loca
 | `src/search.worker.js` | Runs searches off the main thread (killed after 1.5 s) |
 | `src/markdown.js` | Safe DOM-based Markdown renderer |
 | `src/firebase.js` | Firebase init (session or per-device persistence, memory-only Firestore cache) |
-| `src/items.js` | Card / gift card logic and recognising shared text (no DOM) |
+| `src/items.js` | Item types (card, gift card, password) and their rules, and recognising shared text (no DOM) |
 | `public/share-sw.js` | Share receiver: keeps shared text on the device |
 | `src/offline.js`, `src/sw.template.js` | Offline access: service worker setup and the worker itself |
 | `src/util.js`, `src/icons.js` | DOM helpers, toasts, password strength, SVG icons |
@@ -179,7 +179,8 @@ Stack: Vite (build), Firebase JS SDK (bundled), vanilla JS. No UI framework, whi
 - The Firebase SDK is its own long-cached file (~170 KB gzip); the app code is ~25 KB gzip, so a
   deploy only re-downloads the small part.
 - Unlock decrypts all notes in parallel (Web Crypto runs off the main thread).
-- The home grid caches each card's DOM and measured height; edits and sync only re-measure changed cards.
+- The home grid caches each card's DOM and measured height; new cards are measured in one layout pass, and only cards that change place are moved.
+- A note's own save coming back from the server doesn't redraw anything; word counts of long notes wait for a pause in typing.
 - Search runs in a worker; the open note re-renders once per change.
 
 ## 11. Free-tier fit (Spark)

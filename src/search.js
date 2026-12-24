@@ -10,7 +10,7 @@
 //   what you keep in your vault. Only the toggle settings are remembered.
 
 import workerUrl from './search.worker.js?worker&url';
-import { buildRegex, findHits, secretSpans } from './searchcore.js';
+import { buildRegex, findHits, searchNotes, secretSpans } from './searchcore.js';
 import { itemSearchText } from './items.js';
 import { $, h, toast } from './util.js';
 
@@ -128,25 +128,12 @@ function runInWorker(payload) {
  * run. Stops between notes once TIMEOUT_MS has passed. (A single pathological regex
  * can't be interrupted here — that's what the worker is for.)
  */
-function runOnMainThread({ source, flags, notes }) {
-  let re;
+function runOnMainThread(query) {
   try {
-    re = new RegExp(source, flags);
+    return searchNotes(query, performance.now() + TIMEOUT_MS);
   } catch (err) {
     throw Object.assign(new Error(err.message), { code: 'invalid' });
   }
-  const deadline = performance.now() + TIMEOUT_MS;
-  const results = [];
-  let total = 0;
-  let truncated = false;
-  for (const n of notes) {
-    const t = findHits(re, n.title, 200);
-    const b = findHits(re, n.body, 2000);
-    const g = n.tags ? findHits(re, n.tags, 200) : [];
-    if (t.length || b.length || g.length) { results.push({ id: n.id, t, b, g }); total += t.length + b.length + g.length; }
-    if (performance.now() > deadline || total >= 20000) { truncated = true; break; }
-  }
-  return { results, total, truncated };
 }
 
 /** Searchable text besides title and body, one entry per line (so ^ and $ work per entry): the

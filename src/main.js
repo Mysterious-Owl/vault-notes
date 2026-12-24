@@ -16,7 +16,7 @@
 //   mdtools.js   Markdown toolbar + list continuation
 //   select.js    multi-select on the home page
 //   tags.js      tags on a note, with suggestions
-//   items.js     cards and gift cards: look, dialog (logic: ../items.js)
+//   items.js     cards, gift cards, passwords: the dialog (item-view.js, item-form.js; types: ../items.js)
 //   share.js     text shared from other apps
 //   export.js    exports and encrypted backup
 //   restore.js   restore from an encrypted backup

@@ -2,6 +2,7 @@
 
 import { $, $$ } from '../util.js';
 import { S, prefs, search } from './state.js';
+import { showPinned } from './ui.js';
 import { lock } from './vault.js';
 import { saveNow, setStatus } from './store.js';
 import { columnCount, renderList, scheduleList, setLayout } from './grid.js';
@@ -132,10 +133,7 @@ export function wireApp() {
     const n = S.notes.get(S.currentId);
     if (!n) return;
     n.pinned = !n.pinned;
-    const pin = $('#btn-pin');
-    pin.classList.toggle('on', n.pinned);
-    pin.setAttribute('aria-pressed', String(n.pinned));
-    pin.title = n.pinned ? 'Unpin' : 'Pin';
+    showPinned($('#btn-pin'), n.pinned);
     S.dirty = true;
     saveNow();
     scheduleList();
@@ -317,8 +315,8 @@ export function wireApp() {
     fit();
   }
 
-  window.addEventListener('online', () => { if (S.pending) setStatus('saving'); });
-  window.addEventListener('offline', () => { if (S.pending || S.dirty) setStatus('saving'); });
+  window.addEventListener('online', () => { if (S.writes.has(S.currentId)) setStatus('saving'); });
+  window.addEventListener('offline', () => { if (S.writes.has(S.currentId) || S.dirty) setStatus('saving'); });
 
   setLayout(prefs.layout);
 

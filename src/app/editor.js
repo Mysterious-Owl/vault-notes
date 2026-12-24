@@ -3,9 +3,11 @@
 import { doc } from 'firebase/firestore';
 import { renderMarkdown } from '../markdown.js';
 import { secretSpans } from '../searchcore.js';
-import { $, copySensitive, fmtDate, fmtFull, fmtNum, h, plural, textStats, toast } from '../util.js';
+import { $, copySensitive, fmtNum, h, plural, textStats, toast } from '../util.js';
+import { fmtDate, fmtFull } from '../dates.js';
 import { icon } from '../icons.js';
 import { S, search, noteHistory } from './state.js';
+import { showPinned } from './ui.js';
 import { notesCol } from './auth.js';
 import { payloadOf, queueDelete, queueWrite, saveNow, scheduleSave, setStatus } from './store.js';
 import { isEmptyNote, renderList, scheduleList } from './grid.js';
@@ -143,10 +145,7 @@ export function fillEditor(fromRemote) {
   }
   syncMirror();
   renderTags();
-  const pin = $('#btn-pin');
-  pin.classList.toggle('on', n.pinned);
-  pin.setAttribute('aria-pressed', String(n.pinned));
-  pin.title = n.pinned ? 'Unpin' : 'Pin';
+  showPinned($('#btn-pin'), n.pinned);
   renderPreview();
   updateMeta();
 }
@@ -224,9 +223,13 @@ export function toggleInfo(show = $('#note-info').hidden) {
   if (show) renderInfo();
 }
 
+/** Refresh the footer soon. Counting words takes a while in a long note, so there it waits for a pause. */
 export function scheduleMeta() {
   cancelAnimationFrame(S.metaRaf);
-  S.metaRaf = requestAnimationFrame(updateMeta);
+  clearTimeout(S.metaTimer);
+  const long = (S.notes.get(S.currentId)?.body.length || 0) > 5000;
+  if (long) S.metaTimer = setTimeout(updateMeta, 250);
+  else S.metaRaf = requestAnimationFrame(updateMeta);
 }
 
 // ---------- undo / redo (session only) ----------

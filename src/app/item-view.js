@@ -1,0 +1,117 @@
+// Vault Notes — How cards, gift cards and passwords look: the coloured card (home page and dialog)
+// and the rows of details in the dialog.
+
+import { expiryState, expiryText, formatNumber, fullUrl, hostOf, itemLabel, maskTail, network } from '../items.js';
+import { renderMarkdown, safeUrl } from '../markdown.js';
+import { copySensitive, h } from '../util.js';
+import { fmtDate } from '../dates.js';
+import { icon } from '../icons.js';
+import { displayTitle } from './grid.js';
+
+/** What each type shows on its card, and its detail rows as [label, value, options of row()]. */
+const VIEWS = {
+  card: {
+    main: (it) => (it.number ? `•••• ${it.number.slice(-4)}` : '••••'),
+    foot: (it) => [it.expiry, `${network(it.number)} ${it.kind}`.trim()],
+    rows: (it, state) => [
+      ['Card number', formatNumber(it.number), { shown: maskTail(it.number), copy: it.number }],
+      ['Expires', it.expiry, { state }],
+      ['CVV', it.cvv, { shown: '•••' }],
+      ['Name on card', it.name],
+      ['PIN', it.pin, { shown: '••••' }],
+    ],
+  },
+  gift: {
+    icon: 'gift',
+    main: (it) => it.amount || (it.code ? maskTail(it.code) : itemLabel(it)),
+    foot: (it) => [it.usedAt ? `Used ${fmtDate(new Date(it.usedAt))}` : it.expiry && `Until ${expiryText(it)}`],
+    rows: (it, state) => [
+      ['Code', it.code, { shown: maskTail(it.code) }],
+      ['PIN', it.pin, { shown: '••••' }],
+      ['Balance', it.amount],
+      ['Valid until', expiryText(it), { state }],
+    ],
+  },
+  login: {
+    icon: 'key',
+    main: (it) => it.username || '••••••••',
+    foot: (it) => [hostOf(it.url)],
+    rows: (it) => [
+      ['Username', it.username],
+      ['Password', it.password, { shown: '••••••••••' }],
+      ['Website', it.url, { href: safeUrl(fullUrl(it.url)) }],
+    ],
+  },
+};
+
+const stateOf = (it) => (it.usedAt ? 'used' : expiryState(it));
+const BADGES = { used: 'Used', expired: 'Expired', soon: 'Expires soon' };
+
+/** Same name → same colour. */
+function tone(text) {
+  let x = 0;
+  for (const c of text.toLowerCase()) x = (x * 31 + c.codePointAt(0)) >>> 0;
+  return x % 6;
+}
+
+/** The coloured card. `title` can be highlighted nodes (search results). */
+export function plastic(n, title = displayTitle(n)) {
+  const it = n.item;
+  const view = VIEWS[it.type];
+  const state = stateOf(it);
+  return h('div', { class: `plastic is-${it.type} tone-${tone(displayTitle(n))}${state === 'used' ? ' used' : ''}` },
+    h('div', { class: 'pl-top' }, h('strong', { class: 'pl-title' }, title), view.icon ? icon(view.icon) : null),
+    state ? h('span', { class: `pl-badge ${state}` }, BADGES[state]) : null,
+    h('div', { class: 'pl-main' }, view.main(it)),
+    h('div', { class: 'pl-foot' }, ...view.foot(it).map((x) => h('span', null, x || ''))),
+  );
+}
+
+/** The dialog's content for a saved item. */
+export function itemDetails(n) {
+  const state = stateOf(n.item);
+  return [
+    plastic(n),
+    h('div', { class: 'if-rows' }, ...VIEWS[n.item.type].rows(n.item, state).map((r) => row(...r))),
+    n.body.trim() ? h('div', { class: 'if-notes' }, h('span', { class: 'if-label' }, 'Notes'), h('div', { class: 'md' }, renderMarkdown(n.body, { onCopy: copySensitive }))) : '',
+  ];
+}
+
+/**
+ * One detail with a copy button. `shown` = the masked form: the value is secret and gets an eye button.
+ * `copy` = what to copy, if not the value; `href` = make it a link; `state` = colour of an expiry date.
+ */
+function row(label, value, { shown = null, copy = value, href = null, state = '' } = {}) {
+  if (!value) return null;
+  const secret = shown !== null;
+  const content = href ? h('a', { href, target: '_blank', rel: 'noopener noreferrer nofollow' }, value) : value;
+  const text = h('span', { class: ['if-value', secret && 'mono', state].filter(Boolean).join(' ') }, secret ? shown : content);
+  return h('div', { class: 'if-row' },
+    h('div', { class: 'if-text' }, h('span', { class: 'if-label' }, label), text),
+    secret ? eyeButton(label, (open) => { text.textContent = open ? value : shown; }) : null,
+    copyButton(label, copy));
+}
+
+function eyeButton(label, onToggle) {
+  let open = false;
+  const btn = h('button', { type: 'button', class: 'icon-btn' });
+  const draw = () => {
+    btn.replaceChildren(icon(open ? 'eyeOff' : 'eye'));
+    btn.title = open ? 'Hide' : 'Show';
+    btn.setAttribute('aria-label', `${btn.title} ${label}`);
+  };
+  btn.addEventListener('click', () => { open = !open; draw(); onToggle(open); });
+  draw();
+  return btn;
+}
+
+function copyButton(label, value) {
+  const btn = h('button', { type: 'button', class: 'icon-btn', title: 'Copy (clipboard clears in 30s)', 'aria-label': `Copy ${label}` }, icon('copy'));
+  const draw = (done) => { btn.replaceChildren(icon(done ? 'check' : 'copy')); btn.classList.toggle('on', done); };
+  btn.addEventListener('click', async () => {
+    if (!(await copySensitive(value, `${label} copied`))) return;
+    draw(true);
+    setTimeout(draw, 1500, false);
+  });
+  return btn;
+}

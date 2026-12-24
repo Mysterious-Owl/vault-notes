@@ -35,6 +35,31 @@ export function findHits(re, text, cap = 2000) {
   return hits;
 }
 
+const TITLE_CAP = 200;
+const BODY_CAP = 2000;
+const TOTAL_CAP = 20000;
+
+/**
+ * Search all notes ({ id, title, body, tags } with tags one per line). Used by the worker and by
+ * the main-thread fallback, which passes a `deadline` (performance.now()) to stop between notes.
+ */
+export function searchNotes({ source, flags, notes }, deadline = Infinity) {
+  const re = new RegExp(source, flags);
+  const results = [];
+  let total = 0;
+  let truncated = false;
+  for (const n of notes) {
+    const t = findHits(re, n.title, TITLE_CAP);
+    const b = findHits(re, n.body, BODY_CAP);
+    const g = n.tags ? findHits(re, n.tags, TITLE_CAP) : [];
+    if (t.length === TITLE_CAP || b.length === BODY_CAP) truncated = true;
+    const found = t.length + b.length + g.length;
+    if (found) { results.push({ id: n.id, t, b, g }); total += found; }
+    if (total >= TOTAL_CAP || performance.now() > deadline) { truncated = true; break; }
+  }
+  return { results, total, truncated };
+}
+
 const WORD = '[\\w\\u00C0-\\uFFFF]';
 
 /** Build {source, flags} from the query and options. Throws SyntaxError on an invalid regex. */

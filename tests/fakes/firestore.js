@@ -55,7 +55,10 @@ function emit(colPath, type, path) {
   setTimeout(() => { for (const fn of fns) fn({ docChanges: () => [change] }); }, 5);
 }
 
-const delay = () => new Promise((r) => setTimeout(r, 20));
+// window.__hang = true: the server stops confirming writes (as when offline)
+const delay = () => new Promise((r) => { if (!window.__hang) setTimeout(r, 20); });
+// a change made on another device
+window.__remote = (path, data) => { store.set(path, resolveTs({ ...data, createdAt: TS, updatedAt: TS })); emit(parentOf(path), 'modified', path); };
 
 export async function getDoc(ref) { await delay(); return snapDoc(ref.path, store.get(ref.path)); }
 export async function getDocs(col) {

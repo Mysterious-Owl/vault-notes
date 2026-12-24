@@ -4,7 +4,7 @@ import { signOut } from 'firebase/auth';
 import { getDoc, serverTimestamp, setDoc } from 'firebase/firestore';
 import { bioRecord, unlockWithBio } from '../biometric.js';
 import { createVault, unlockVault } from '../crypto.js';
-import { $, $$, sleep, strength, toast } from '../util.js';
+import { $, $$, resetStats, sleep, strength, toast } from '../util.js';
 import { S, auth, prefs, search, noteHistory } from './state.js';
 import { busy, msg, showScreen } from './ui.js';
 import { vaultRef } from './auth.js';
@@ -167,6 +167,7 @@ export async function lock(message, silent = false) {
   // wipe decrypted content from the DOM
   resetItem();
   resetShare();
+  resetStats();
   for (const d of $$('dialog[open]')) d.close(); // S.currentId is already null: no save/delete
   $('#grid-pinned').replaceChildren();
   $('#grid-others').replaceChildren();

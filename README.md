@@ -213,7 +213,9 @@ src/app/editor.js        note dialog: view/edit, preview, counts, undo/redo
 src/app/mdtools.js       Markdown toolbar + list continuation
 src/app/select.js        multi-select on the home page and its actions
 src/app/tags.js          tags on a note, with suggestions
-src/app/items.js         cards and gift cards: look, view/edit dialog
+src/app/items.js         cards, gift cards, passwords: the dialog (open, edit, save, convert)
+src/app/item-view.js     how they look: coloured card, detail rows
+src/app/item-form.js     their form
 src/app/share.js         text shared from other apps
 src/app/export.js        exports and encrypted backup
 src/app/restore.js       restore from an encrypted backup
@@ -227,7 +229,8 @@ src/searchcore.js        matching helpers shared with the worker
 src/search.worker.js     search worker (killed after 1.5 s)
 src/markdown.js          safe Markdown renderer (DOM nodes, no HTML parsing)
 src/firebase.js          Firebase init
-src/items.js             card / gift card logic, recognising shared text
+src/items.js             item types and their rules, recognising shared text
+src/dates.js             date formatting
 public/share-sw.js       share receiver (service worker for /share only)
 src/offline.js           offline access: installs / removes the service worker
 src/sw.template.js       the service worker (built into /sw.js by vite.config.js)
@@ -257,7 +260,7 @@ Screenshots go to `tests/output/` (git-ignored).
 Suites (`tests/suites/`): `e2e` (main flows, search, undo, layout, lock), `bio` (fingerprint
 unlock with a virtual authenticator), `fallback` (search when the worker can't start),
 `info`, `items` (cards and gift cards), `keyboard`, `mobile-search`, `offline` (service worker + cached vault), `phone`,
-`restore` (backup restore), `select` (multi-select), `share` (from other apps), `tags`, `undo`.
+`restore` (backup restore), `select` (multi-select), `share` (from other apps), `sync` (other devices, unsaved changes), `tags`, `undo`.
 
 The fakes don't apply `firestore.rules`, so `npm run test:rules` (`tests/rules.cjs`) checks those
 separately: what the owner may do, what malformed data is refused, and that everyone else is locked

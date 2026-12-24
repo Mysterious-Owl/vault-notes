@@ -1,17 +1,18 @@
 // Vault Notes — Home page: note cards in a masonry grid (cached cards, cached heights).
 
 import { renderMarkdown } from '../markdown.js';
-import { $, $$, fmtDate, fmtFull, h } from '../util.js';
+import { $, $$, h } from '../util.js';
+import { fmtDate, fmtFull } from '../dates.js';
 import { icon } from '../icons.js';
 import { S, prefs, savePrefs, search } from './state.js';
 import { syncSelection } from './select.js';
-import { plastic } from './items.js';
-import { itemLabel } from '../items.js';
+import { plastic } from './item-view.js';
+import { expiryState, itemLabel } from '../items.js';
 
 // ---------- home grid ----------
 export const CARD_MIN = 240;  // px — minimum card column width
 export const CARD_GAP = 16;
-export const cardCache = new Map(); // id -> {key, el}  (decrypted DOM; wiped on lock)
+export const cardCache = new Map(); // id -> {el, seen}  (decrypted DOM; wiped on lock)
 
 const isUsed = (n) => !!n.item?.usedAt; // used gift cards go last
 
@@ -65,16 +66,19 @@ export function buildCard(n, filtering) {
 
 export function cardFor(n, filtering) {
   if (filtering) return buildCard(n, true);
-  const key = `${n.broken ? 1 : 0}|${n.pinned ? 1 : 0}|${+n.updatedAt}|${(n.tags || []).join('\u0001')}|${JSON.stringify(n.item || 0)}|${n.title}|${n.body}`;
+  // Everything the card shows. For cards that includes texts that change with time.
+  const now = n.item ? `${expiryState(n.item)}|${n.item.usedAt ? fmtDate(new Date(n.item.usedAt)) : ''}` : '';
+  const seen = [!!n.broken, !!n.pinned, +n.updatedAt, n.title, n.body, (n.tags || []).join('\u0001'), n.item, now];
   const hit = cardCache.get(n.id);
-  if (hit && hit.key === key) {
+  if (hit && seen.every((v, i) => v === hit.seen[i])) {
     // refresh the relative time only
     const t = hit.el.querySelector('.cn-foot time');
-    if (t) t.textContent = fmtDate(n.updatedAt);
+    const when = fmtDate(n.updatedAt);
+    if (t && t.textContent !== when) t.textContent = when;
     return hit.el;
   }
   const el = buildCard(n, false);
-  cardCache.set(n.id, { key, el });
+  cardCache.set(n.id, { el, seen });
   return el;
 }
 
@@ -92,32 +96,55 @@ export function columnCount(container) {
 // rebuilt when their content changes, so a cached height is valid until the width changes.
 const cardHeights = new WeakMap();
 
+/** Make `parent` hold exactly `els`, in order, touching only the ones that are out of place. */
+function setChildren(parent, els) {
+  const keep = new Set(els);
+  let at = parent.firstChild;
+  const dropStale = () => { while (at && !keep.has(at)) { const next = at.nextSibling; at.remove(); at = next; } };
+  for (const el of els) {
+    dropStale();
+    if (at === el) at = at.nextSibling;
+    else parent.insertBefore(el, at);
+  }
+  while (at) { const next = at.nextSibling; at.remove(); at = next; }
+}
+
 /**
  * Masonry: place each card in the currently shortest column (keeps row-ish reading order).
- * Only cards that are new (or whose column width changed) are measured, so re-rendering
- * while typing or syncing doesn't force a layout per card.
+ * New cards (or all, when the column width changed) are measured together, in one layout pass;
+ * then only cards that change place are moved. Re-rendering an unchanged grid does nothing.
  */
 export function layoutGrid(container, cards) {
   const cols = columnCount(container);
-  container.dataset.cols = String(cols);
-  const colEls = Array.from({ length: cols }, () => h('div', { class: 'mcol' }));
-  container.replaceChildren(...colEls);
+  if (container.children.length !== cols) {
+    container.dataset.cols = String(cols);
+    container.replaceChildren(...Array.from({ length: cols }, () => h('div', { class: 'mcol' })));
+  }
+  const colEls = [...container.children];
   const width = colEls[0].clientWidth;
   const gap = window.innerWidth <= 720 ? 10 : CARD_GAP;
+
+  const fresh = cards.filter((c) => cardHeights.get(c)?.w !== width);
+  if (fresh.length) {
+    colEls[0].append(...fresh);
+    const clipped = [];
+    for (const c of fresh) {
+      cardHeights.set(c, { w: width, h: c.offsetHeight });
+      const body = c.querySelector('.cn-body');
+      if (body) clipped.push([body, body.scrollHeight > body.clientHeight + 1]);
+    }
+    for (const [body, on] of clipped) body.classList.toggle('clipped', on); // fade long notes
+  }
+
   const heights = new Array(cols).fill(0);
+  const content = colEls.map(() => []);
   for (const c of cards) {
     let i = 0;
     for (let k = 1; k < cols; k++) if (heights[k] < heights[i] - 1) i = k;
-    colEls[i].append(c);
-    let m = cardHeights.get(c);
-    if (!m || m.w !== width) {
-      m = { w: width, h: c.offsetHeight };
-      cardHeights.set(c, m);
-      const body = c.querySelector('.cn-body');
-      if (body) body.classList.toggle('clipped', body.scrollHeight > body.clientHeight + 1); // fade long notes
-    }
-    heights[i] += m.h + gap;
+    content[i].push(c);
+    heights[i] += cardHeights.get(c).h + gap;
   }
+  colEls.forEach((el, i) => setChildren(el, content[i]));
 }
 
 export function renderList() {

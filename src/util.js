@@ -47,6 +47,11 @@ export function toast(message, kind = 'info', ms = 3200, action = null) {
     action ? h('button', { type: 'button', class: 'toast-close', 'aria-label': 'Dismiss', onclick: dismiss }, '✕') : null,
   );
   host.append(t);
+  // Into the browser's top layer, or an open note (full screen on phones) would cover the message.
+  if (host.showPopover) {
+    if (host.matches(':popover-open')) host.hidePopover();
+    host.showPopover();
+  }
   requestAnimationFrame(() => t.classList.add('in'));
   setTimeout(dismiss, ms);
 }
@@ -117,12 +122,22 @@ const graphemes = typeof Intl !== 'undefined' && Intl.Segmenter ? new Intl.Segme
 const wordSeg = typeof Intl !== 'undefined' && Intl.Segmenter ? new Intl.Segmenter(undefined, { granularity: 'word' }) : null;
 const nf = new Intl.NumberFormat();
 
+let lastStats = { s: '', chars: 0, words: 0 }; // moving the cursor asks again for the same text
 /** Characters (as people see them: emoji/accents count once) and words (any script). */
 export function textStats(s) {
-  if (!s) return { chars: 0, words: 0 };
+  if (s.length < 1000) return countText(s);
+  if (lastStats.s !== s) lastStats = { s, ...countText(s) };
+  return lastStats;
+}
+/** Forget the cached text (on lock). */
+export const resetStats = () => { lastStats = { s: '', chars: 0, words: 0 }; };
+
+function countText(s) {
   let chars = 0;
   let words = 0;
-  if (graphemes) for (const _ of graphemes.segment(s)) chars++; // eslint-disable-line no-unused-vars
+  // eslint-disable-next-line no-control-regex
+  if (/^[\x00-\x7F]*$/.test(s)) chars = s.length - (s.includes('\r') ? s.split('\r\n').length - 1 : 0); // plain ASCII: no need to segment
+  else if (graphemes) for (const _ of graphemes.segment(s)) chars++; // eslint-disable-line no-unused-vars
   else chars = [...s].length;
   if (wordSeg) { for (const w of wordSeg.segment(s)) if (w.isWordLike) words++; }
   else words = (s.match(/\S+/g) || []).length;
@@ -131,23 +146,6 @@ export function textStats(s) {
 
 export const fmtNum = (n) => nf.format(n);
 export const plural = (n, one, many = `${one}s`) => `${fmtNum(n)} ${n === 1 ? one : many}`;
-
-// ---------- dates ----------
-const rtf = new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' });
-export function fmtDate(d) {
-  if (!(d instanceof Date) || isNaN(d)) return '';
-  const diff = (d.getTime() - Date.now()) / 1000;
-  const a = Math.abs(diff);
-  if (a < 45) return 'just now';
-  if (a < 3600) return rtf.format(Math.round(diff / 60), 'minute');
-  if (a < 86400) return rtf.format(Math.round(diff / 3600), 'hour');
-  if (a < 86400 * 7) return rtf.format(Math.round(diff / 86400), 'day');
-  return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: d.getFullYear() === new Date().getFullYear() ? undefined : 'numeric' });
-}
-export function fmtFull(d) {
-  if (!(d instanceof Date) || isNaN(d)) return '';
-  return d.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
-}
 
 // ---------- downloads ----------
 export function download(filename, content, type) {
@@ -169,5 +167,3 @@ export function slug(s) {
     .slice(0, 60)
     .toLowerCase() || 'untitled';
 }
-
-export const today = () => new Date().toISOString().slice(0, 10);

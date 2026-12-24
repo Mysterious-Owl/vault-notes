@@ -36,6 +36,13 @@ export function busy(btn, on, label) {
   }
 }
 
+/** Bring a pin button in line with a note's state. */
+export function showPinned(btn, pinned) {
+  btn.classList.toggle('on', pinned);
+  btn.setAttribute('aria-pressed', String(pinned));
+  btn.title = pinned ? 'Unpin' : 'Pin';
+}
+
 // ---------- dialogs ----------
 export function confirmDialog({ title, body, confirmText = 'Confirm', danger = false }) {
   const dlg = $('#dlg-confirm');
