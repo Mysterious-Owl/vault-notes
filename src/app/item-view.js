@@ -30,8 +30,7 @@ const VIEWS = {
     rows: (it, state) => [
       ['Code', it.code, { shown: maskTail(it.code) }],
       ['PIN', it.pin, { shown: '••••' }],
-      ['Balance', it.amount],
-      ['Valid until', expiryText(it), { state }],
+      [['Balance', it.amount, { copy: null }], ['Valid until', expiryText(it), { state, copy: null }]],
       ['Source', it.source, { copy: null }],
     ],
   },
@@ -123,7 +122,7 @@ function historyList(n, { where, onAsk, onWhere, onWhereDone }) {
   const line = (what, at, ...rest) => h('li', null, h('span', { class: 'if-event' }, what, ...rest), h('time', { datetime: new Date(at).toISOString() }, fmtFull(new Date(at))));
   const entries = usageLog(it).map((e) => {
     if (e.type === 'unused') return line('Marked as not used', e.at);
-    const what = e.where ? `Used at ${e.where}` : 'Used';
+    const what = e.where ? `Used · ${e.where}` : 'Used';
     if (e.at !== it.usedAt || where !== null) return line(what, e.at);
     return line(what, e.at, h('button', { type: 'button', class: 'link', id: 'item-where-edit', onclick: () => onAsk(e.where || '') }, e.where ? 'Change' : 'Add where'));
   });

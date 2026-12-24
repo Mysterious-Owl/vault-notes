@@ -143,14 +143,54 @@ const PASS = 'violet tractor ocean pencil 42';
   await m.screenshot({ path: out('items-gifts.png') });
   await openCard('Myntra');
   const log = () => m.$$eval('.if-history li', (e) => e.map((x) => x.querySelector('.if-event').firstChild.textContent + (/\d:\d\d/.test(x.querySelector('time').textContent) ? '' : ' NO TIME')).join());
-  check('history: added, used and where', (await log()) === 'Added,Used at Swiggy order', await log());
+  check('history: added, used and where', (await log()) === 'Added,Used · Swiggy order', await log());
   await m.tap('#item-where-edit'); await sleep(100); await m.type('#item-where', ' 12'); await m.tap('#item-where-save'); await sleep(200);
-  check('where can be changed', (await log()) === 'Added,Used at Swiggy order 12', await log());
+  check('where can be changed', (await log()) === 'Added,Used · Swiggy order 12', await log());
   await m.screenshot({ path: out('items-history.png') });
   await m.tap('#item-used'); await sleep(200);
   check('can be unmarked', (await m.$('#item-body .pl-badge')) === null);
-  check('history keeps the earlier use', (await log()) === 'Added,Used at Swiggy order 12,Marked as not used', await log());
+  check('history keeps the earlier use', (await log()) === 'Added,Used · Swiggy order 12,Marked as not used', await log());
   await m.tap('#item-used'); await sleep(200); await m.goBack(); await sleep(300);
+
+  // ----- copy selected gift cards -----
+  await m.evaluate(() => { for (const c of document.querySelectorAll('.card-note')) c.dispatchEvent(new MouseEvent('click', { bubbles: true, ctrlKey: true })); }); await sleep(150);
+  await m.tap('#sel-copy'); await sleep(150);
+  const copied = await m.evaluate(() => window.__copied.at(-1));
+  check('copying gift cards gives only brand, code, PIN, balance, expiry', /^Brand: Amazon\nCode: ABCD-123456-WXYZ\nBalance: ₹1,000\nExpiry: [^\n]*20\d\d[^\n]*\n\nBrand: Myntra\nCode: MYN999888777$/.test(copied), JSON.stringify(copied));
+
+  // ----- back in the app: mark the copied cards as used -----
+  const asked = () => m.$eval('#dlg-used', (d) => (d.open ? [...d.querySelectorAll('li span')].map((x) => x.textContent).join() : ''));
+  const awayAndBack = async () => { await m.evaluate(() => { window.dispatchEvent(new Event('blur')); window.dispatchEvent(new Event('focus')); }); await sleep(200); };
+  const copyAll = async () => {
+    await m.evaluate(() => { for (const c of document.querySelectorAll('.card-note')) c.dispatchEvent(new MouseEvent('click', { bubbles: true, ctrlKey: true })); }); await sleep(150);
+    await m.tap('#sel-copy'); await sleep(150);
+  };
+  check('not asked before leaving the app', (await asked()) === '');
+  await awayAndBack();
+  check('asked on return, only about cards not used yet', (await asked()) === 'Amazon', await asked());
+  await m.tap('#used-no'); await sleep(100); await awayAndBack();
+  check('"Not used" is not asked again', (await asked()) === '');
+  await openCard('Myntra'); await m.tap('#item-used'); await sleep(200); await m.goBack(); await sleep(300); // both unused
+  await copyAll(); await awayAndBack();
+  check('asked about all of them at once', (await asked()).split(',').sort().join() === 'Amazon,Myntra', await asked());
+  await m.type('#used-comment', 'given to Ravi'); await m.screenshot({ path: out('items-used-ask.png') });
+  await m.tap('#used-ok'); await sleep(400);
+  const tiles = await m.$$eval('.card-note', (c) => c.map((x) => x.textContent));
+  check('all are marked with the comment', tiles.length === 2 && tiles.every((t) => /Used just now/.test(t) && /given to Ravi/.test(t)), tiles.join(' | '));
+  await openCard('Amazon');
+  check('comment is in the history', /Used · given to Ravi/.test(await text('.if-history')));
+  check('balance and expiry share a line', (await m.$$eval('.if-pair', (e) => e.map((x) => [...x.querySelectorAll('.if-label')].map((l) => l.textContent).join('+')).join())) === 'Balance+Valid until');
+  await m.screenshot({ path: out('items-gift.png') });
+  await m.tap('#item-used'); await sleep(200); await m.goBack(); await sleep(300); // Amazon is unused again
+  // locked while away: asked after unlocking
+  await copyAll();
+  await m.evaluate(() => { window.dispatchEvent(new Event('blur')); document.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyL', key: 'l', altKey: true, bubbles: true })); });
+  await m.waitForFunction(() => !document.getElementById('screen-vault').hidden, { timeout: 10000 });
+  await m.type('#form-unlock [name=passphrase]', PASS); await m.keyboard.press('Enter');
+  await m.waitForFunction(() => document.getElementById('dlg-used').open, { timeout: 20000 }).catch(() => {});
+  check('locked meanwhile: asked after unlocking', (await asked()) === 'Amazon', await asked());
+  await m.tap('#used-no'); await sleep(200);
+  await filter('gift');
 
   // ----- filter + search -----
   await filter('note');

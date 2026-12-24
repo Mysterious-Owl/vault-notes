@@ -51,6 +51,7 @@ export const S = {
   selAnchor: null,      // last toggled note (Shift+click selects the range from here)
   filter: 'all',        // home page: 'all' | 'note' | 'card' | 'gift' | 'login'
   shared: null,         // {title, text, image} from another app, waiting to be saved (memory only)
+  handed: null,         // {ids, left}: gift cards just copied, to ask about on return
   shownIds: [],         // ids on the home page, in display order
   lpUntil: 0,           // a long-press just selected a note: ignore the click that follows
 };

@@ -14,6 +14,7 @@ import { clearSelection } from './select.js';
 import { resetEditor } from './editor.js';
 import { resetItem, saveItem } from './items.js';
 import { resetShare, showShare } from './share.js';
+import { askUsed } from './used.js';
 
 // ---------- vault ----------
 export function showVault(mode) {
@@ -136,6 +137,7 @@ export function enterApp(key) {
   startIdle();
   search?.warm(); // load the search worker now, not on the first search
   showShare(); // text shared from another app was waiting for the unlock
+  askUsed(); // copied gift cards were waiting for an answer
 }
 
 /**

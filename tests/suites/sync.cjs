@@ -74,7 +74,7 @@ const at = (id) => `users/${UID}/notes/${id}`;
 
   // ----- texts that change with time -----
   check('used just now', /Used just now/.test(await card('gift')));
-  await p.evaluate(() => { const real = Date.now; Date.now = () => real() + 2 * 3600e3; });
+  await p.evaluate(() => { const real = Date.now; Date.now = () => real() + 2 * 3600e3; window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Shift' })); }); // activity, or auto-lock may kick in
   await p.click('[data-type=gift]'); await sleep(300);
   check('the "used" time moves on', /Used 2 hours ago/.test(await card('gift')), await card('gift'));
 

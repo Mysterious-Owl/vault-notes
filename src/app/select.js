@@ -7,6 +7,8 @@ import { renderList, sortedNotes } from './grid.js';
 import { payloadOf, queueWrite } from './store.js';
 import { removeNotes } from './editor.js';
 import { doExport, noteToMd } from './export.js';
+import { giftText } from '../items.js';
+import { handedOut } from './used.js';
 
 /** Notes that can't be decrypted (or were never saved) are not selectable. */
 const selectable = (id) => {
@@ -119,12 +121,20 @@ function deleteSelected() {
   removeNotes(ids); // Undo toast restores them
 }
 
-/** Copy the selected notes (in display order) as one plain-text block; the clipboard clears after 30 s. */
-function copySelected() {
+/**
+ * Copy the selected notes (in display order) as one plain-text block; the clipboard clears after 30 s.
+ * Gift cards are copied to be used or passed on: without source, history, tags and notes.
+ */
+async function copySelected() {
   const notes = sortedNotes().filter((n) => S.selected.has(n.id));
   if (!notes.length) return;
   clearSelection();
-  copySensitive(notes.map(noteToMd).join('\n---\n\n'), `Copied ${notes.length} note${notes.length === 1 ? '' : 's'}`);
+  const isGift = (n) => n.item?.type === 'gift';
+  const allGifts = notes.every(isGift);
+  const text = notes.map((n) => (isGift(n) ? giftText(n) + (allGifts ? '' : '\n') : noteToMd(n))).join(allGifts ? '\n\n' : '\n---\n\n');
+  const ok = await copySensitive(text, `Copied ${notes.length} ${allGifts ? 'gift card' : 'note'}${notes.length === 1 ? '' : 's'}`);
+  const gifts = notes.filter((n) => isGift(n) && !n.item.usedAt);
+  if (ok && gifts.length) handedOut(gifts);
 }
 
 function exportSelected(kind) {

@@ -12,6 +12,7 @@ import { doExport } from './export.js';
 import { wireTags } from './tags.js';
 import { convertNote, newItem, wireItems } from './items.js';
 import { wireShare } from './share.js';
+import { wireUsed } from './used.js';
 import { clearSelection, closeMenu, selectAll, selectRange, selecting, toggleSelect, wireSelection } from './select.js';
 
 // ---------- app wiring ----------
@@ -28,6 +29,7 @@ export function wireApp() {
   }
   wireItems();
   wireShare();
+  wireUsed();
   for (const b of $$('#set-layout [data-layout]')) b.addEventListener('click', () => setLayout(b.dataset.layout));
 
   // cards: single click = view, double click = edit.

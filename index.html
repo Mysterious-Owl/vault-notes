@@ -359,6 +359,20 @@
     <div class="row end"><button class="btn ghost" type="button" id="share-discard">Don't save</button></div>
   </dialog>
 
+  <!-- Back in the app after copying gift cards -->
+  <dialog id="dlg-used" class="dialog" aria-labelledby="used-title">
+    <h2 id="used-title">Mark as used?</h2>
+    <p class="muted">You copied these gift cards. Untick any that aren't used yet.</p>
+    <ul class="used-list" id="used-list"></ul>
+    <label class="field">Comment for all of them
+      <input type="text" id="used-comment" maxlength="120" autocomplete="off" autocapitalize="sentences" placeholder="Optional, e.g. given to a friend">
+    </label>
+    <div class="row gap end">
+      <button class="btn ghost" type="button" id="used-no">Not used</button>
+      <button class="btn primary" type="button" id="used-ok">Mark as used</button>
+    </div>
+  </dialog>
+
   <!-- Confirm dialog -->
   <dialog id="dlg-confirm" class="dialog" aria-labelledby="confirm-title">
     <h2 id="confirm-title"></h2>

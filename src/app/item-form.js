@@ -35,10 +35,10 @@ const FIELDS = {
   gift: [
     ['title', 'Store or brand', { ...WORDS, placeholder: 'e.g. Amazon' }],
     ['code', 'Gift card code or number', { ...TEXT, maxlength: '80' }],
-    ['pin', 'PIN', { ...TEXT, maxlength: '20', placeholder: 'Optional' }, 'half'],
+    ['pin', 'PIN', { ...TEXT, maxlength: '20', placeholder: 'Optional' }],
     ['amount', 'Balance', { ...TEXT, maxlength: '30', placeholder: 'e.g. ₹500' }, 'half'],
     ['giftExpiry', 'Valid until', { type: 'date', autocomplete: 'off' }, 'half'],
-    ['source', 'Source', { ...WORDS, maxlength: '60', placeholder: 'e.g. CRED', suggest: SOURCE_NAMES }, 'half'],
+    ['source', 'Source', { ...WORDS, maxlength: '60', placeholder: 'e.g. CRED', suggest: SOURCE_NAMES }],
   ],
   login: [
     ['title', 'Site or app', { ...WORDS, placeholder: 'e.g. GitHub' }],

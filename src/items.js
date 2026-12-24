@@ -40,7 +40,7 @@ const TYPES = {
     label: () => 'Gift card',
     search: (it) => [it.amount, it.source, it.usedAt ? 'used' : '', usedWhere(it)],
     rows: (it) => [['Code', it.code], ['PIN', it.pin], ['Balance', it.amount], ['Expires', it.expiry], ['Source', it.source],
-      ['Used', it.usedAt ? isoDay(new Date(it.usedAt)) : ''], ['Used at', usedWhere(it)]],
+      ['Used', it.usedAt ? isoDay(new Date(it.usedAt)) : ''], ['Used for', usedWhere(it)]],
   },
   login: {
     fields: { username: 200, password: 500, url: 500 },
@@ -65,6 +65,9 @@ export const itemHasData = (item) => Object.keys(TYPES[item.type].fields).some((
 export const itemLabel = (item) => TYPES[item.type].label(item);
 export const itemSearchText = (item) => [itemLabel(item), ...TYPES[item.type].search(item)].filter(Boolean).join('\n');
 export const itemRows = (item) => [['Type', itemLabel(item)], ...TYPES[item.type].rows(item)].filter(([, v]) => v);
+/** A gift card as text to pass on: only what is needed to use it. */
+export const giftText = ({ title, item }) => [['Brand', title.trim()], ['Code', item.code], ['PIN', item.pin], ['Balance', item.amount], ['Expiry', expiryText(item)]]
+  .filter(([, v]) => v).map(([k, v]) => `${k}: ${v}`).join('\n');
 export const digits = (s) => String(s).replace(/\D/g, '');
 
 // ---------- a gift card's history ----------

@@ -18,6 +18,7 @@
 //   tags.js      tags on a note, with suggestions
 //   items.js     cards, gift cards, passwords: the dialog (item-view.js, item-form.js, paste-box.js; types: ../items.js)
 //   share.js     text shared from other apps
+//   used.js      after copying gift cards: ask whether they are used
 //   export.js    exports and encrypted backup
 //   restore.js   restore from an encrypted backup
 //   wire.js      DOM events for home, note dialog and global shortcuts
